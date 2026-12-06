@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BUSH DOOF: Survival Weekend 🌲🔊</title>
+<meta name="description" content="A text RPG about surviving an Australian bush doof. Hydrate, dance, dodge the fuzz, see the sunrise set.">
+<style>
+  :root{
+    --bg:#070a07;--panel:#0c120c;--line:#1c2a1c;--ink:#d9e6d0;--dim:#7c8f74;
+    --green:#7dff6a;--amber:#ffc857;--red:#ff5d5d;--cyan:#6ae4ff;--magenta:#ff6ad5;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:var(--bg);color:var(--ink);
+    font:15px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    min-height:100vh;display:flex;flex-direction:column;align-items:center;
+  }
+  canvas#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;opacity:.5}
+  .wrap{position:relative;z-index:1;width:min(860px,100%);padding:14px;display:flex;flex-direction:column;gap:10px}
+  header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+  h1{font-size:18px;letter-spacing:.12em;color:var(--green);text-shadow:0 0 12px rgba(125,255,106,.45)}
+  h1 small{color:var(--dim);letter-spacing:.05em;font-weight:400}
+  .clock{color:var(--amber);white-space:nowrap}
+  .panel{background:rgba(12,18,12,.88);border:1px solid var(--line);border-radius:8px;padding:10px 12px;backdrop-filter:blur(2px)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+  .stat label{display:flex;justify-content:space-between;font-size:12px;letter-spacing:.08em;color:var(--dim)}
+  .bar{height:9px;background:#0a0f0a;border:1px solid var(--line);border-radius:4px;overflow:hidden;margin-top:3px}
+  .bar i{display:block;height:100%;transition:width .35s ease,background .35s ease}
+  #log{height:300px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:14px;scroll-behavior:smooth}
+  #log p{white-space:pre-wrap}
+  .t-sys{color:var(--dim)}.t-good{color:var(--green)}.t-bad{color:var(--red)}
+  .t-amber{color:var(--amber)}.t-cyan{color:var(--cyan)}.t-mag{color:var(--magenta)}
+  .t-title{color:var(--green);letter-spacing:.1em}
+  #choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}
+  button{
+    font:inherit;text-align:left;background:#101810;color:var(--ink);
+    border:1px solid var(--line);border-radius:8px;padding:9px 11px;cursor:pointer;
+    transition:border-color .15s,transform .05s,background .15s;
+  }
+  button:hover{border-color:var(--green);background:#142014}
+  button:active{transform:translateY(1px)}
+  button small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+  button:disabled{opacity:.35;cursor:not-allowed}
+  button .k{color:var(--cyan);margin-right:6px}
+  footer{color:var(--dim);font-size:12px;text-align:center;padding:6px 0 14px}
+  .dead{border-color:var(--red)}
+  @media (max-width:600px){#log{height:240px}}
+</style>
+</head>
+<body>
+<canvas id="sky"></canvas>
+<div class="wrap">
+  <header>
+    <h1>BUSH DOOF <small>// survival weekend</small></h1>
+    <div class="clock" id="clock">FRI 20:00</div>
+  </header>
+
+  <div class="panel stats" id="stats">
+    <div class="stat"><label>💧 HYDRA <span id="v-hyd"></span></label><div class="bar"><i id="b-hyd"></i></div></div>
+    <div class="stat"><label>⚡ ENERGY <span id="v-nrg"></span></label><div class="bar"><i id="b-nrg"></i></div></div>
+    <div class="stat"><label>✨ VIBES <span id="v-vib"></span></label><div class="bar"><i id="b-vib"></i></div></div>
+    <div class="stat"><label>🚔 HEAT <span id="v-heat"></span></label><div class="bar"><i id="b-heat"></i></div></div>
+    <div class="stat"><label>💵 CASH <span id="v-cash"></span></label><div class="bar"><i id="b-cash"></i></div></div>
+  </div>
+
+  <div class="panel" id="log"></div>
+  <div id="choices"></div>
+  <footer>a moai-heads production · no doofers were harmed · hydrate irl</footer>
+</div>
+
+<script>
+"use strict";
+/* ============================== state ============================== */
+const S = {
+  hyd: 82, nrg: 88, vib: 35, heat: 8, cash: 60,
+  block: 0, day: 0, alive: true, won: false, snakeBite: false,
+  kegFound: false, walletKept: false, friends: 0,
+};
+const START_BLOCK = 0;
+const TOTAL_BLOCKS = 26; // Fri night -> Sat -> Sun sunrise set
+
+const DAY = [
+  {name:"FRI", startHour:20},
+  {name:"SAT", startHour:0},
+  {name:"SUN", startHour:0},
+];
+// each block = 1 hour of doof time, wrapped across days
+function timeLabel(b){
+  let h = 20 + b; // Fri 20:00 start
+  const dayIdx = Math.floor(h/24);
+  const hh = h % 24;
+  const names = ["FRI","SAT","SUN"];
+  return names[Math.min(dayIdx,2)] + " " + String(hh).padStart(2,"0") + ":00";
+}
+
+/* ============================== log ============================== */
+const logEl = document.getElementById("log");
+function say(text, cls="t-sys"){
+  const p = document.createElement("p");
+  p.className = cls;
+  p.textContent = text;
+  logEl.appendChild(p);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function title(text){ say("── "+text+" "+"─".repeat(Math.max(2, 46-text.length)), "t-title"); }
+
+/* ============================== ui ============================== */
+const $ = id => document.getElementById(id);
+function clamp(v,a=0,b=100){ return Math.max(a,Math.min(b,v)); }
+function barColor(v, invert=false){
+  const x = invert ? 100-v : v;
+  if (x > 60) return "var(--green)";
+  if (x > 30) return "var(--amber)";
+  return "var(--red)";
+}
+function render(){
+  $("v-hyd").textContent = Math.round(S.hyd)+"%";
+  $("v-nrg").textContent = Math.round(S.nrg)+"%";
+  $("v-vib").textContent = Math.round(S.vib);
+  $("v-heat").textContent = Math.round(S.heat);
+  $("v-cash").textContent = "$"+S.cash;
+  $("b-hyd").style.cssText = `width:${S.hyd}%;background:${barColor(S.hyd)}`;
+  $("b-nrg").style.cssText = `width:${S.nrg}%;background:${barColor(S.nrg)}`;
+  $("b-vib").style.cssText = `width:${S.vib}%;background:${barColor(S.vib)}`;
+  $("b-heat").style.cssText = `width:${S.heat}%;background:${barColor(S.heat,true)}`;
+  $("b-cash").style.cssText = `width:${clamp(S.cash)}%;background:var(--cyan)`;
+  $("clock").textContent = timeLabel(S.block) + (S.won ? " · SUNRISE" : "");
+}
+
+const choicesEl = document.getElementById("choices");
+function showChoices(list){
+  choicesEl.innerHTML = "";
+  list.forEach((c,i)=>{
+    const b = document.createElement("button");
+    b.innerHTML = `<span class="k">${i+1}.</span>${c.label}${c.sub?`<small>${c.sub}</small>`:""}`;
+    if (c.disabled){ b.disabled = true; }
+    b.onclick = ()=>{ if(!S.alive) return; c.fn(); };
+    choicesEl.appendChild(b);
+  });
+}
+document.addEventListener("keydown", e=>{
+  const n = parseInt(e.key,10);
+  const btns = [...choicesEl.querySelectorAll("button")];
+  if (n>=1 && n<=btns.length && !btns[n-1].disabled) btns[n-1].click();
+});
+
+/* ============================== helpers ============================== */
+const rnd = n => Math.floor(Math.random()*n);
+const pick = a => a[rnd(a.length)];
+function stat(d){ // apply deltas
+  if (d.hyd) S.hyd = clamp(S.hyd + d.hyd);
+  if (d.nrg) S.nrg = clamp(S.nrg + d.nrg);
+  if (d.vib) S.vib = clamp(S.vib + d.vib);
+  if (d.heat) S.heat = clamp(S.heat + d.heat);
+  if (d.cash) S.cash = Math.max(0, S.cash + d.cash);
+}
+function fmtDelta(d){
+  const parts = [];
+  if (d.hyd) parts.push((d.hyd>0?"+":"")+d.hyd+" 💧");
+  if (d.nrg) parts.push((d.nrg>0?"+":"")+d.nrg+" ⚡");
+  if (d.vib) parts.push((d.vib>0?"+":"")+d.vib+" ✨");
+  if (d.heat) parts.push((d.heat>0?"+":"")+d.heat+" 🚔");
+  if (d.cash) parts.push((d.cash>0?"+":"")+d.cash+" 💵");
+  return parts.length ? "("+parts.join(", ")+")" : "";
+}
+
+/* ============================== ambient text ============================== */
+const AMBIENT = [
+  "A wall of sub bass rolls through the forest. Pigeons launch, then think about it.",
+  "Laser beams sweep the gum trees. Someone's phone torch is doing its best impression.",
+  "The dancefloor is a sea of bare feet and thongs in the dust.",
+  "A didgeridoo drifts out of a neighboring campsite. Nobody questions it.",
+  "Smoke from the woodfire mixes with the fog machine. Smells like a decided-upon weekend.",
+  "Someone has hung a disco ball from a branch. It is spinning with total conviction.",
+  "The sound system's bass bins vibrate your ribcage like a second heart.",
+  "A group does a conga line past the toilets. The toilets deserve better.",
+  "Firefighters watch from the ridge. They came to check. They stayed to dance.",
+  "An old timer in a bucket hat nods at the DJ like he personally knows the track.",
+];
+const BAR_TEXT = [
+  "The bar is a tin shed with a serve-from-the-front register.",
+  "Queue smells of sunscreen and energy drinks.",
+  "The bloke on the barstool is on his fourth and his sixth opinion.",
+];
+
+/* ============================== events ============================== */
+function maybeEvent(){
+  // weighted random events; heat raises cop event chance
+  const roll = Math.random()*100;
+  const copChance = 6 + S.heat/8;
+  if (roll < copChance) return evCops();
+  if (roll < copChance+8) return evSnake();
+  if (roll < copChance+14) return evHose();
+  if (roll < copChance+19) return evStrangerKeg();
+  if (roll < copChance+24) return evWallet();
+  if (roll < copChance+28) return evSunburn();
+  if (roll < copChance+32) return evLostShoe();
+  if (roll < copChance+36) return evChoir();
+  if (roll < copChance+40) return evPhone();
+  return null; // nothing, pure vibes
+}
+
+function evCops(){
+  title("🚔 ROADBLOCK");
+  say("Red and blues flicker at the forest entrance. A roadblock. Two fuzz blokes and a sniffer dog that definitely smells something.", "t-bad");
+  say("You've got maybe thirty seconds to decide.", "t-amber");
+  const sneakHeat = Math.max(2, 12 - S.heat/12);
+  showChoices([
+    {label:"Sneak out through the scrub", sub:"risky. heat decides your fate", fn:()=>{
+      if (Math.random()*100 < 55 + (100-S.heat)/4){
+        stat({heat:-6});
+        say("You slip into the black of the gum trees, heart hammering, and ghost out past the edge of the cordon. The dog loses interest in you specifically.", "t-good");
+      } else {
+        busted("You burst from the scrub straight into the cordon. \"Mate, we've been watching this track all night.\"");
+      }
+    }},
+    {label:"Blend in, buy a water, act normal", sub:"costs $8, cools heat", disabled: S.cash < 8, fn:()=>{
+      stat({cash:-8, heat:-14});
+      say("You stroll up, buy a sparkling water, and chat the fuzz about the weather and how 'quiet doofs like this are good for community'. They wave you through.", "t-good");
+      advance();
+    }},
+    {label:"Stay and dance. What are they gonna do?", sub:"heat climbs fast", fn:()=>{
+      stat({heat:+18});
+      say("You stay on the dancefloor. The fuzz clock you for 'suspiciously happy' and mark your plate number as you leave the carpark later. Regret is a type of heat.", "t-amber");
+      if (S.heat >= 100) return busted("They were waiting by your car at 3am. \"Right, come with us.\"");
+      advance();
+    }},
+  ]);
+}
+
+function evSnake(){
+  title("🐍 SNAKE");
+  say("A brown spreads out of the path ahead of you, flat as a slammed door. Half the dancefloor slowly backs away.", "t-bad");
+  showChoices([
+    {label:"Back away slowly, eye contact", sub:"the textbook move", fn:()=>{
+      say("You back away sideways, never breaking eye contact, and it reshades into the leaf litter. Textbook. You feel like a professional.", "t-good");
+      stat({vib:+3});
+      advance();
+    }},
+    {label:"Get the boys. They'll move it", sub:"someone with a phone and aU-shape", fn:()=>{
+      say("Three blokes arrive with a broom handle and a ute key. The snake relocates, dramatically, into a tarp. The crowd applauds. You are now 'the snake bloke'.", "t-good");
+      stat({vib:+6});
+      advance();
+    }},
+    {label:"Stand still. Maybe it's your mate", sub:"do not", fn:()=>{
+      stat({hyd:-10, nrg:-10});
+      S.snakeBite = true;
+      say("It is not your mate. It is a defensive brown and it writes you a very strongly worded invoice. The first aid tent is 200m away and you walk it slowly.", "t-bad");
+      say("Snake bite! You're going to be whining about your arm for the rest of the weekend.", "t-bad");
+      advance();
+    }},
+  ]);
+}
+
+function evHose(){
+  title("💦 THE HOSE");
+  say("A bloke with a garden hose on a booster has decided your group is too hot. He is coming. There is no running; the ground is dust and regret.", "t-amber");
+  showChoices([
+    {label:"Raise your arms and accept it", sub:"dignity is optional", fn:()=>{
+      stat({hyd:+15, nrg:-5});
+      say("You raise your arms like a christening. The hose delivers. You are drenched, alive, and weirdly grateful. The hose bloke nods, satisfied.", "t-good");
+      advance();
+    }},
+    {label:"Dodge dance away", sub:"+vibes if it works", fn:()=>{
+      if (Math.random()<0.6){
+        stat({vib:+8, nrg:-4});
+        say("You weave through the spray like Neo in a thong. The dancefloor cheers. The hose bloke is impressed and switches targets.", "t-good");
+      } else {
+        stat({hyd:+8});
+        say("You slip on a tree root, eat dust, and get hosed anyway at an angle. Somehow it still counts as refreshing.", "t-amber");
+      }
+      advance();
+    }},
+    {label:"Offer him a drink from your flask", sub:"diplomacy", fn:()=>{
+      stat({hyd:+6, vib:+5});
+      say("You hold up your flask. He looks at it, looks at you, and pours you both a splash. Now you're mates. The forest is smaller and safer with mates.", "t-good");
+      advance();
+    }},
+  ]);
+}
+
+function evStrangerKeg(){
+  title("🍺 THE STRANGER");
+  if (S.kegFound){
+    say("The stranger from earlier flags you down and hands you a tin of something cold from the keg he smuggled in.", "t-cyan");
+    stat({hyd:+12, vib:+6});
+    say("It's the best drink of the weekend and it's free. The circle of life.", "t-good");
+    advance(); return;
+  }
+  say("A sunburned stranger at the fence offers you a hand-drawn map to 'a spot' where there's a keg, an esky, and 'no cops because I live here', he insists.", "t-cyan");
+  showChoices([
+    {label:"Follow him to the spot", sub:"trust falls easily here", fn:()=>{
+      if (Math.random()<0.75){
+        S.kegFound = true;
+        stat({hyd:+15, vib:+10});
+        say("Behind a fallen log: an esky, a keg, and three mates with a speaker. You spend the next hour as an honorary local. The keg is flagged for later.", "t-good");
+      } else {
+        stat({heat:+8});
+        say("It's not a keg spot. It's a farmers' fence and the 'spot' is a cattle crush. You both laugh it off but a landcruiser full of blokes watched the whole exchange.", "t-bad");
+      }
+      advance();
+    }},
+    {label:"Politely decline and wander", sub:"stranger danger, but make it bush", fn:()=>{
+      say("You mumble something about leaving early. He shrugs and goes to find other suck— I mean, volunteers. You feel a little bit of guilt.", "t-sys");
+      advance();
+    }},
+  ]);
+}
+
+function evWallet(){
+  title("💵 THE WALLET");
+  say("Someone's wallet, fat with cash and a photo of a kelpie. The owner is presumably having the time of their life and will not notice for a while.", "t-amber");
+  showChoices([
+    {label:"Track down the owner", sub:"rep of the forest", fn:()=>{
+      stat({vib:+10});
+      S.friends++;
+      say("You find him at the bar, distraught. He buys you a drink and tells everyone you're a legend. The forest remembers kind blokes.", "t-good");
+      advance();
+    }},
+    {label:"Split the cash, keep the photo as a souvenir", sub:"+cash, -conscience", fn:()=>{
+      stat({cash:+40, vib:-4});
+      S.walletKept = true;
+      say("The cash is real. The guilt is also real. You keep the kelpie photo forever as a reminder of who you were.", "t-amber");
+      advance();
+    }},
+  ]);
+}
+
+function evSunburn(){
+  title("☀️ THE SUN");
+  say("The sun has been absolutely binning all day. Your shoulders are a bright, decorative crimson and they're starting to talk to you.", "t-amber");
+  showChoices([
+    {label:"Slather on the spare SPF", sub:"you always bring it", fn:()=>{
+      stat({nrg:+5});
+      say("You re-up the zinc streak, like a proper bushwalker. Shoulders stop arguing.", "t-good");
+      advance();
+    }},
+    {label:"Ride it out. Vitamin is vitamin", sub:"energy drains", fn:()=>{
+      stat({nrg:-12, vib:+4});
+      say("You choose violence and vitamin D. The burn sings but the vibes are immaculate. Worth it. Probably.", "t-amber");
+      advance();
+    }},
+    {label:"Hide in the trees for an hour", sub:"shade nap", fn:()=>{
+      stat({nrg:+14, hyd:-6});
+      say("You find the cool black of the gum forest and doze in the shade like a possum with responsibilities.", "t-good");
+      advance();
+    }},
+  ]);
+}
+
+function evLostShoe(){
+  title("🩴 THE THONG");
+  say("One of your thongs has sacrificed itself to the dust somewhere between the dancefloor and the toilets. The other one is now naked and embarrassed.", "t-amber");
+  showChoices([
+    {label:"Search the dust for it", sub:"time cost", fn:()=>{
+      if (Math.random()<0.7){
+        say("Found it, embedded in a dust bunny near the porta-loos, glory intact. You rinse it in a water bottle and it is reborn.", "t-good");
+      } else {
+        stat({nrg:-8});
+        say("You search for what feels like an hour and find only other people's lost footwear. A graveyard of thongs. You walk on bare feet the rest of the night.", "t-amber");
+      }
+      advance();
+    }},
+    {label:"Go barefoot. Freedom", sub:"+vibes", fn:()=>{
+      stat({vib:+7, hyd:-4});
+      say("You embrace the dust. Barefoot doofing is a lifestyle. Your soles will remember this weekend for years.", "t-good");
+      advance();
+    }},
+  ]);
+}
+
+function evChoir(){
+  title("🌅 THE SONG");
+  say("The DJ drops something slow and old-school. The whole dancefloor goes quiet. Then someone starts singing, and then everyone's singing, and you're singing, and it's one of those moments.", "t-cyan");
+  stat({vib:+12});
+  S.friends++;
+  say("You lock eyes with a stranger and both of you mouth 'we're never leaving'. You might not.", "t-mag");
+  advance();
+}
+
+function evPhone(){
+  title("📵 NO SIGNAL");
+  say("Phone battery: 3%. No signal, obviously — you're in a forest, that's the whole point. The doof is about to get good.", "t-amber");
+  showChoices([
+    {label:"Solar bank in the esky", sub:"if you have one", fn:()=>{
+      if (Math.random()<0.5){
+        say("You find a solar bank someone left charging. Phone back to 40%. You feel like a wizard.", "t-good");
+      } else {
+        say("No solar bank. The battery dies mid-song. This turns out to be fine.", "t-sys");
+      }
+      advance();
+    }},
+    {label:"Let it die. Be present", sub:"+vibes", fn:()=>{
+      stat({vib:+6});
+      say("You let it go dark. The forest doesn't need a filter. Neither do you.", "t-good");
+      advance();
+    }},
+  ]);
+}
+
+function busted(reason){
+  S.alive = false;
+  title("🚨 BUSTED");
+  say(reason || "The fuzz catch you flat out.", "t-bad");
+  say("Car confiscated for the night, mates called to collect, weekend over. You'll be the bloke who got caught at the doof.", "t-bad");
+  endScreen();
+}
+
+/* ============================== actions ============================== */
+function actDrink(){
+  stat({hyd:+18, nrg:+2});
+  say("You crack the water bottle and drink like a camel with a job to do. "+fmtDelta({hyd:+18}),"t-cyan");
+  advance();
+}
+function actBar(){
+  if (S.cash < 12){ say("The tin shed bar looks at you with judgement. No cash, no drink.","t-bad"); showChoices(actions()); return; }
+  showChoices([
+    {label:"Sparkling water ($6)", sub:"the responsible legend move", fn:()=>{ stat({cash:-6, hyd:+14}); say("Ice-cold sparkling water. The bar brigade approves. "+fmtDelta({cash:-6,hyd:+14}),"t-cyan"); advance(); }},
+    {label:"Seltzer + vodka ($12)", sub:"vibes up, water down", fn:()=>{ stat({cash:-12, vib:+12, hyd:-4, nrg:-4}); say("The classic. Tastes like lemonade and decisions. "+fmtDelta({cash:-12,vib:+12}),"t-amber"); advance(); }},
+    {label:"Local beer ($10)", sub:"warm, but a ritual", fn:()=>{ stat({cash:-10, vib:+8, hyd:+4, nrg:+3}); say("A cold one. The ritual restores you in ways science can't explain yet. "+fmtDelta({cash:-10,vib:+8}),"t-good"); advance(); }},
+    {label:"Just hang at the bar, no drink", sub:"free vibes", fn:()=>{ stat({vib:+5}); say("You lean on the bar and talk to strangers about the sound system. This is 40% of the doof experience. "+fmtDelta({vib:+5}),"t-sys"); advance(); }},
+  ]);
+}
+function actDance(){
+  if (S.nrg < 12){ say("Your legs file a formal complaint. Not tonight.","t-bad"); showChoices(actions()); return; }
+  const g = 8 + rnd(8);
+  stat({nrg:-(10+rnd(6)), vib:+g, hyd:-(4+rnd(3))});
+  say(pick([
+    "You get properly stuck into it. Hips don't lie, and yours are testifying.",
+    "You find the pocket between the kick and the snare and live there.",
+    "A stranger teaches you a two-step. You master it immediately. It's a national dance now.",
+    "You lose an argument with the dancefloor. You win. It's complicated.",
+  ]) + " " + fmtDelta({vib:+g}), "t-mag");
+  advance();
+}
+function actWander(){
+  stat({vib:+4, nrg:-(3+rnd(3))});
+  say(pick([
+    "You wander the campsite circuit taking in the sights: a didggeridoo circle, an art installation of burnt guitars, a bloke barbecueing responsibly.",
+    "You explore the trails behind the sound. Fireflies. A creek. Someone's washing machine running in the moonlight.",
+    "You visit the ice-escy and the fruit guy and have a really pleasant conversation about watermelons.",
+  ]) + " " + fmtDelta({vib:+4}), "t-sys");
+  advance();
+}
+function actRest(){
+  stat({nrg:+22, hyd:-4, vib:-3});
+  say(pick([
+    "You crawl into your tent and sleep like a log in a hammock. The sound system is a very distant, very friendly ocean.",
+    "You lay on the port-a-cot shade tarp and do nothing for an hour. It's the most productive nothing of your life.",
+    "You nap sitting up, one ear on the music. Deep rest. The forest hums.",
+  ]) + " "+fmtDelta({nrg:+22}), "t-good");
+  advance();
+}
+function actForage(){
+  if (S.nrg < 10){ say("Too wrecked to forage. The forest forgives you.","t-bad"); showChoices(actions()); return; }
+  stat({nrg:-6});
+  const r = Math.random();
+  if (r < 0.4){
+    stat({hyd:+14});
+    say("You find a communal water station someone's labeled 'FREE - HELP YOURSELF - take what u need'. You top up the bottle. Community. "+fmtDelta({hyd:+14}),"t-good");
+  } else if (r < 0.7){
+    stat({cash:+15});
+    say("You find an esky of cold drinks someone overstocked. Take one, sell the spare to the tent next door for a tidy profit. Bush economy. "+fmtDelta({cash:+15}),"t-cyan");
+  } else {
+    stat({vib:+6, nrg:-4});
+    say("You meet a group of old doofers swapping stories since the 90s. You leave with three new friends and a playlist. "+fmtDelta({vib:+6}),"t-mag");
+  }
+  advance();
+}
+function actPeople(){
+  if (S.nrg < 8){ say("You mumble at people from a distance. Low-bandwidth socialising.","t-bad"); showChoices(actions()); return; }
+  stat({vib:+6, nrg:-(4+rnd(3))});
+  S.friends++;
+  say(pick([
+    "You get pulled into a circle of strangers and the night absorbs you completely. This is the bit you'll remember.",
+    "You help a mate fix a thong with duct tape and you both feel like engineers.",
+    "Someone asks if you're from around here. You say yes. You are, now.",
+  ]) + " "+fmtDelta({vib:+6}), "t-mag");
+  advance();
+}
+
+/* ============================== flow ============================== */
+function actions(){
+  showChoices([
+    {label:"💧 Drink from your bottle", sub:"free hydration", fn:actDrink},
+    {label:"🍺 Hit the bar", sub:"spend cash on drinks", fn:actBar},
+    {label:"🕺 Dance", sub:"burn energy, build vibes", fn:actDance},
+    {label:"🌲 Wander the campy", sub:"explore, small vibes", fn:actWander},
+    {label:"⛺ Rest at camp", sub:"recover energy", fn:actRest},
+    {label:"🔦 Forage for supplies", sub:"water, cash, friends", fn:actForage},
+    {label:"🗣️ Talk to people", sub:"deepen the night", fn:actPeople},
+    {label:"🎧 Just stand and listen", sub:"soak it all in", fn:actListen},
+  ]);
+}
+function actListen(){
+  stat({vib:+5, nrg:+2});
+  say("You stand at the back, arms folded, letting the sound system rebuild you from the inside. The trees vibrate. "+fmtDelta({vib:+5}), "t-cyan");
+  advance();
+}
+
+function advance(){
+  S.block++;
+  render();
+  if (S.block >= TOTAL_BLOCKS) return finale();
+
+  // passive drain
+  const hour = (20 + S.block) % 24;
+  const isDay = hour >= 8 && hour <= 17;
+  stat({hyd: isDay ? -(3+rnd(3)) : -(2+rnd(2)), nrg: (hour>=0 && hour<6) ? -(4+rnd(4)) : -(2+rnd(3))});
+  if (isDay) stat({heat:+(1+rnd(2))});
+  if (S.snakeBite) stat({nrg:-2});
+  render();
+
+  if (S.hyd <= 0) return collapse("Heatstroke");
+  if (S.nrg <= 0) return collapse("The Wreck");
+  if (S.heat >= 100) return busted("The fuzz had been circling all weekend and finally rolled up on you at your tent. \"Right. Shoes off, mate. Boots on.\"");
+
+  // flavor + event
+  S.pendingEvent = false;
+  if (Math.random()<0.6) say(pick(AMBIENT));
+  const ev = maybeEvent();
+  if (!ev) actions();
+}
+
+function collapse(name){
+  S.alive = false;
+  title("🏥 "+"COLLAPSE: "+name.toUpperCase());
+  say("Your legs stop negotiating and your knees sign the treaty. mates drag you to the first aid tent where someone in a 'EVENT MEDIC' thong gives you electrolytes and a lecture.", "t-bad");
+  say("You spend the next block horizontal, sipping hydralyte, watching other people have fun through the tent flap.", "t-bad");
+  endScreen();
+}
+
+/* ============================== endings ============================== */
+function finale(){
+  S.won = true;
+  title("🌅 THE SUNRISE SET");
+  say("The trees go grey, then pink, then gold. The DJ — who has been awake since tomorrow — plays the last track of the weekend as the sun cracks over the ridge.", "t-mag");
+  say("The dancefloor, hairdryer-wreathed and dust-caked, goes quiet for one perfect minute. Then everyone cheers, and someone starts the drive-home conga.", "t-cyan");
+  if (S.walletKept) say("You still have that kelpie photo somewhere. The guilt and the vibes coexist in you like oil and water.", "t-amber");
+  if (S.friends >= 4) say("You exchange numbers with four sets of mates. The group chat is already being founded.", "t-good");
+  if (S.kegFound) say("The keg spot crew wave you off as you load the car. You're invited back. Obviously.", "t-good");
+  say("You survived the bush doof.", "t-title");
+  endScreen();
+}
+
+function rating(){
+  let score = S.vib*1.2 + S.hyd*0.6 + Math.max(0,S.nrg)*0.6 + S.friends*6 - S.heat*0.5 + (S.walletKept?-15:0) + (S.snakeBite?-10:0) + (S.alive?0:-40);
+  if (S.won) score += 30;
+  let stars, t;
+  if (!S.alive){ stars=1; t="Weekend Ender"; }
+  else if (score > 110){ stars=5; t="LEGEND OF THE BUSH"; }
+  else if (score > 85){ stars=4; t="Sunrise Survivor"; }
+  else if (score > 60){ stars=3; t="Proper Doofer"; }
+  else if (score > 35){ stars=2; t="Wobbled Through"; }
+  else { stars=1; t="Barely Made It to the Carpark"; }
+  return {stars,t,score:Math.round(score)};
+}
+
+function endScreen(){
+  const r = rating();
+  const starStr = "★".repeat(r.stars) + "☆".repeat(5-r.stars);
+  title("RESULT");
+  say("Rating: "+starStr+"  —  "+r.t, r.stars>=4?"t-good":(r.stars>=2?"t-amber":"t-bad"));
+  say(`Final stats: 💧${Math.round(S.hyd)}  ⚡${Math.round(S.nrg)}  ✨${S.vib}  🚔${Math.round(S.heat)}  💵$${S.cash}  friends:${S.friends}`, "t-cyan");
+  say(r.stars>=4
+    ? "You'll be telling this one for years. Probably inaccurately."
+    : "You'll be telling this one for years. With gaps. And medical opinions.", "t-sys");
+  showChoices([{label:"↻ Run it back", sub:"restart the weekend", fn:()=>location.reload()}]);
+}
+
+/* ============================== start ============================== */
+function intro(){
+  title("BUSH DOOF: SURVIVAL WEEKEND");
+  say("It's Friday night. You've spent 6 hours in the car with two mates who now hate each other. The forest carpark is full, the sound is already going from three directions, and somewhere in there a DJ who hasn't slept since Tuesday is about to change your life.", "t-sys");
+  say("Survive to the Sunday sunrise set. Manage your water, energy and vibes. Don't get caught by the fuzz. Don't die dumb. Drink water.", "t-amber");
+  say(pick([
+    "Your boot contains one (1) thong, two (2) shirts, and an unreasonable amount of optimism.",
+    "The esky is packed. The plans are not.",
+    "You brought zinc, electrolytes, and a tent that says 'DAD' on it. Perfect kit.",
+  ]), "t-sys");
+  render();
+  actions();
+}
+intro();
+
+/* ============================== background viz ============================== */
+(function(){
+  const c = document.getElementById("sky"), x = c.getContext("2d");
+  let w,h;
+  function resize(){ w=c.width=innerWidth; h=c.height=innerHeight; }
+  resize(); addEventListener("resize", resize);
+  const beams = Array.from({length:7},(_,i)=>({a:Math.random()*6.28, s:0.2+Math.random()*0.5, hue:90+Math.random()*220}));
+  function frame(t){
+    x.clearRect(0,0,w,h);
+    // treeline silhouette
+    x.fillStyle = "#040704";
+    x.beginPath(); x.moveTo(0,h);
+    for(let i=0;i<=w;i+=40){
+      const y = h - 90 - Math.sin(i*0.01+3)*40 - ((i*7919)%53);
+      x.lineTo(i, y);
+    }
+    x.lineTo(w,h); x.fill();
+    // laser beams from the treeline
+    for(const b of beams){
+      const ang = Math.sin(t*0.0004*b.s + b.hue)*1.1;
+      const ox = w*(0.1 + (b.hue%100)/120), oy = h*0.72;
+      x.strokeStyle = `hsla(${b.hue},90%,60%,0.14)`;
+      x.lineWidth = 2 + Math.sin(t*0.003+b.a)*1.5;
+      x.beginPath();
+      x.moveTo(ox,oy);
+      x.lineTo(ox + Math.cos(ang-1.57)*1200, oy + Math.sin(ang-1.57)*1200);
+      x.stroke();
+    }
+    // stars
+    x.fillStyle="rgba(255,255,255,.5)";
+    for(let i=0;i<40;i++){
+      const sx=(i*104729)%w, sy=(i*7919)%(h*0.5);
+      x.globalAlpha = 0.2+0.6*Math.abs(Math.sin(t*0.001+i));
+      x.fillRect(sx,sy,2,2);
+    }
+    x.globalAlpha=1;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
