@@ -189,15 +189,15 @@ function maybeEvent(){
   // weighted random events; heat raises cop event chance
   const roll = Math.random()*100;
   const copChance = 6 + S.heat/8;
-  if (roll < copChance) return evCops();
-  if (roll < copChance+8) return evSnake();
-  if (roll < copChance+14) return evHose();
-  if (roll < copChance+19) return evStrangerKeg();
-  if (roll < copChance+24) return evWallet();
-  if (roll < copChance+28) return evSunburn();
-  if (roll < copChance+32) return evLostShoe();
-  if (roll < copChance+36) return evChoir();
-  if (roll < copChance+40) return evPhone();
+  if (roll < copChance) return evCops;
+  if (roll < copChance+8) return evSnake;
+  if (roll < copChance+14) return evHose;
+  if (roll < copChance+19) return evStrangerKeg;
+  if (roll < copChance+24) return evWallet;
+  if (roll < copChance+28) return evSunburn;
+  if (roll < copChance+32) return evLostShoe;
+  if (roll < copChance+36) return evChoir;
+  if (roll < copChance+40) return evPhone;
   return null; // nothing, pure vibes
 }
 
@@ -520,7 +520,7 @@ function advance(){
   S.pendingEvent = false;
   if (Math.random()<0.6) say(pick(AMBIENT));
   const ev = maybeEvent();
-  if (!ev) actions();
+  if (ev) ev(); else actions();
 }
 
 function collapse(name){
