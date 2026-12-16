@@ -225,9 +225,9 @@
     }
     detonatePowers(marks,label) {
       const targets=this.powerTargets(marks);
-      if(!targets.length) { this.message='GREEN MARKS ARMED · WAIT FOR NEIGHBOURS'; sound('tick'); return; }
       const now=performance.now();
       for(const mark of marks) this.effects.push({x:mark.x,z:mark.z,born:now,life:650,n:targets.length});
+      if(!targets.length) { this.message='GREEN MARKS DETONATED · NO NEIGHBOURS HIT'; sound('blast'); return; }
       let removed=0;
       for(const c of targets) {
         c.removed=true; removed++;
@@ -253,7 +253,7 @@
       if(this.failed||this.finished) return;
       if(!this.powers.length) { this.message='NO GREEN MARKS TO DETONATE'; sound('error'); return; }
       const marks=this.powers.slice();
-      if(!this.powerTargets(marks).length) { this.message='GREEN MARKS ARMED · WAIT FOR NEIGHBOURS'; sound('tick'); return; }
+      // W always consumes every green mark; an empty blast still flashes and disappears.
       this.powers=[];
       this.detonatePowers(marks,'GREEN CHAIN BURST');
     }

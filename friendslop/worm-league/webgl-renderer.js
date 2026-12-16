@@ -283,8 +283,9 @@
         const dt=clamp(now-camera.last,0,100),blend=1-Math.exp(-dt/105);
         camera.x+=(desiredX-camera.x)*blend;camera.z+=(desiredZ-camera.z)*blend;camera.last=now;
       }
-      // Equal rise and trailing distance gives a true 45-degree downward view.
-      const target=[camera.x,.7,camera.z],eye=[camera.x,14.7,camera.z+14];
+      // Keep the 45-degree downward tilt, and orbit the trailing view 45 degrees around Y.
+      const target=[camera.x,.7,camera.z],yaw=Math.PI/4,trail=14;
+      const eye=[camera.x+Math.sin(yaw)*trail,14.7,camera.z+Math.cos(yaw)*trail];
       return {eye,target};
     }
     resize() {

@@ -67,9 +67,9 @@
           <div class="control-strip">
             <div class="label">FIELD NOTES</div>
             <div class="legend"><span class="legend-cube normal"></span><span><b>STANDARD</b> — mark a tile, then activate it when cubes overlap.</span></div>
-            <div class="legend"><span class="legend-cube advantage"></span><span><b>ADVANTAGE</b> — leaves a green mark; W bursts all marks into their 8 neighbours.</span></div>
+            <div class="legend"><span class="legend-cube advantage"></span><span><b>ADVANTAGE</b> — leaves a green mark; W detonates and consumes every mark, even if it hits nothing.</span></div>
             <div class="legend"><span class="legend-cube forbidden"></span><span><b>FORBIDDEN</b> — leave it alone. Catching costs support.</span></div>
-            <div class="support-note">SPACE marks your tile; Q activates the mark wherever you are. E detonates the green tile underfoot; W detonates every green mark and hits its eight adjacent cells. Forbidden cubes stay safe.</div>
+            <div class="support-note">SPACE marks your tile; Q activates the mark wherever you are. E detonates the green tile underfoot; W detonates and consumes every green mark, hitting its eight adjacent cells; empty blasts still disappear. Forbidden cubes stay safe.</div>
           </div>
         </aside>
       </div>
@@ -90,7 +90,7 @@
       <div class="right-desk">
         <div class="control-card">
           <div class="desk-heading"><span>OPERATOR CONTROLS</span><span class="desk-hair"></span><span>KB / PAD</span></div>
-          <div class="key-grid"><span>MOVE</span><kbd>ARROWS</kbd><kbd>I J K L</kbd><span>MARK / ACTIVATE</span><kbd>SPACE</kbd><kbd>Q</kbd><span>GREEN BURST</span><kbd>W</kbd><kbd>Y (P2)</kbd><span>ADVANTAGE BLAST</span><kbd>E</kbd><kbd>SHIFT / E (P2)</kbd><span>PAUSE</span><kbd>P / ESC</kbd><kbd>—</kbd></div>
+          <div class="key-grid"><span>MOVE</span><kbd>ARROWS</kbd><kbd>I J K L</kbd><span>MARK TILE</span><kbd>SPACE</kbd><kbd>U (P2)</kbd><span>ACTIVATE MARK</span><kbd>Q</kbd><kbd>O (P2)</kbd><span>GREEN BURST</span><kbd>W</kbd><kbd>Y (P2)</kbd><span>ADVANTAGE BLAST</span><kbd>E</kbd><kbd>SHIFT / E (P2)</kbd><span>PAUSE</span><kbd>P / ESC</kbd><kbd>—</kbd></div>
           <div class="touch-controls" aria-label="Touch controls"><div class="dpad"><button data-dir="up">▲</button><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div><button class="touch-action" data-action="mark">MARK<br><small>SPACE</small></button><button class="touch-action" data-action="activate">ACTIVATE<br><small>Q</small></button><button class="touch-action" data-action="power">BLAST<br><small>E</small></button><button class="touch-action green" data-action="all-powers">GREEN BURST<br><small>W</small></button></div>
         </div>
         <div class="score-card"><div class="desk-heading"><span>LOCAL HALL OF SHAME</span><span class="desk-hair"></span><span>TOP 3</span></div><ol id="highScores"><li><b>---</b><span>no records yet</span></li></ol><div class="score-foot">A record is a cry for help.</div></div>
