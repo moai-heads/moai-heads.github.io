@@ -2,7 +2,7 @@
 
 A browser-playable, original-code cube-clearance puzzle for the Moai Heads Pages site. It's a PSX-era grid puzzle homage with a friendslop wrapper: local two-player duel, chatty crew, stage campaign, 100-cube survival attack, puzzle editor, score table, synth sound, keyboard/touch controls, and shareable seeded runs.
 
-No borrowed game art, music, fonts-as-assets, or source code. The renderer uses an authored perspective runway, extruded low-poly cubes, a small runner, and a 640×350 framebuffer scaled with nearest-neighbor filtering for a PS1-era look. Audio is generated in-browser with Web Audio oscillators. The Google Fonts import is optional; system fallbacks work offline.
+No borrowed game art, music, fonts-as-assets, or source code. The playfield is rendered as actual 3D geometry through a dependency-free WebGL renderer: perspective camera, depth-tested runway tiles and rails, individually modeled cubes, a low-poly operator, animated floor effects, and atmospheric distance fog. The flat-shaded palette keeps the PSX-era look without faking depth in a 2D canvas. Audio is generated in-browser with Web Audio oscillators. The Google Fonts import is optional; system fallbacks work offline.
 
 ## Play
 

@@ -13,7 +13,7 @@
   <div class="noise" aria-hidden="true"></div>
   <header class="topbar">
     <a class="brand" href="../" aria-label="Friendslop home"><span class="brand-mark">◈</span> FRIENDS<span>SLOP</span><i>/</i>WORM LEAGUE</a>
-    <div class="top-meta"><span class="live-dot"></span> MOAI HEADS SOCIAL ANXIETY TEST <span class="top-version">BUILD 0.11.0</span></div>
+    <div class="top-meta"><span class="live-dot"></span> MOAI HEADS SOCIAL ANXIETY TEST <span class="top-version">BUILD 0.12.0</span></div>
     <button class="sound-toggle" id="soundToggle" type="button">SFX ON</button><a class="backlink" href="../">← THE OTHER FRIENDSLOP</a>
   </header>
 
@@ -36,6 +36,7 @@
           <div class="screen-hud top-left"><span id="hudStage">STAGE 01</span><span id="hudSet">SET 01 / 04</span></div>
           <div class="screen-hud top-right"><span id="hudTimer">00:00</span><span id="hudState">AWAITING INPUT</span></div>
           <div class="screen-bottom" id="screenMessage">SELECT A CLEARANCE TO BEGIN</div>
+          <div class="scene-result" id="sceneResult" aria-live="polite"></div>
           <div class="screen-overlay" id="startOverlay">
             <div class="overlay-card">
               <div class="overlay-kicker">MOAI HEADS PRESENTS</div>
@@ -113,6 +114,7 @@
   <dialog id="pauseDialog">
     <form method="dialog" class="pause-card"><button class="dialog-x" value="resume" aria-label="Resume">×</button><div class="overlay-kicker">OPERATOR ON BREAK</div><h2>PAUSED.</h2><p>Hydrate. Then make it worse.</p><button class="big-button" value="resume">RESUME SHIFT ↗</button><button class="plain-button" id="restartRun" type="button">RESTART RUN</button></form>
   </dialog>
+  <script src="webgl-renderer.js"></script>
   <script src="game.js"></script>
 </body>
 </html>
