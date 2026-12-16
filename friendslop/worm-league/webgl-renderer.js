@@ -91,8 +91,8 @@
   }
 
   class Geometry {
-    constructor() { this.data=[]; }
-    vertex(p,c) { this.data.push(p[0],p[1],p[2],c[0],c[1],c[2]); }
+    constructor(transform=null) { this.data=[]; this.transform=transform; }
+    vertex(p,c) { if(this.transform) p=this.transform(p); this.data.push(p[0],p[1],p[2],c[0],c[1],c[2]); }
     quad(a,b,c,d,color) {
       this.vertex(a,color);this.vertex(b,color);this.vertex(c,color);
       this.vertex(a,color);this.vertex(c,color);this.vertex(d,color);
@@ -153,37 +153,49 @@
   }
 
   function laneX(board,x) { return (x-(board.width-1)/2)*1.12; }
-  const FLOOR = {top:rgb('#373936'),front:rgb('#292b2a'),right:rgb('#202222'),back:rgb('#191b1b'),left:rgb('#242626'),bottom:rgb('#151718')};
   function tileColor(x,z) {
     const base=((x+z)&1)?'#333633':'#3a3c38';
     const lift=clamp((14-z)/14,0,1)*.12;
     return rgb(base,1+lift);
   }
-  function addCube(g,board,cube,zNow) {
-    const x=laneX(board,cube.x), z=zNow+.5, size=.78, h=.82, y=h/2-.045;
-    g.groundDisc(x,-.015,z,.49,.47,rgb('#161818',.85));
+  function addCube(g,board,cube,phase) {
+    const x=laneX(board,cube.x), size=.78, h=.82, y=h/2-.045;
+    const fromZ=cube.prevZ??cube.z, moving=cube.z!==fromZ;
+    const progress=moving?clamp(phase,0,1):0, stepAngle=progress*Math.PI/2;
+    const startZ=fromZ+.5,pivotZ=fromZ+1,pivotY=y-.5;
+    const centerY=pivotY+.5*(Math.cos(stepAngle)+Math.sin(stepAngle));
+    const centerZ=pivotZ+.5*(Math.sin(stepAngle)-Math.cos(stepAngle));
+    const totalAngle=((cube.prevRollTurns??cube.rollTurns??0)+progress)*Math.PI/2;
+    const ca=Math.cos(totalAngle),sa=Math.sin(totalAngle);
+    g.groundDisc(x,-.015,centerZ,.49,.47,rgb('#161818',.85));
+    // The hinge is the shared grid edge at z=fromZ+1; each step rolls 90 degrees.
+    const mesh=new Geometry(p=>{
+      const dy=p[1]-y,dz=p[2]-startZ;
+      return [p[0],centerY+dy*ca-dz*sa,centerZ+dy*sa+dz*ca];
+    });
     let top,front,right,left;
     if(cube.type==='A') { top=rgb('#c7cfab'); front=rgb('#758064'); right=rgb('#505944'); left=rgb('#606b52'); }
     else if(cube.type==='F') { top=rgb('#4b4945'); front=rgb('#292725'); right=rgb('#18191a'); left=rgb('#202021'); }
     else { top=rgb('#d9d7cd'); front=rgb('#777873'); right=rgb('#4c4e4d'); left=rgb('#5e605d'); }
     const cubeColors={top,front,right,left,back:mix(front,.65),bottom:mix(front,.5)};
-    g.box(x,y,z,size,h,size,cubeColors);
+    mesh.box(x,y,startZ,size,h,size,cubeColors);
     // Sharp chamfer-like highlight along the upper front edge.
-    const zf=z+size/2+.003, yf=y+h/2-.045;
-    g.frontBar(x,yf,zf,size*.86,.018,cube.type==='A'?rgb('#e1e6c9'):cube.type==='F'?rgb('#b77b6e'):rgb('#f4f0e3'));
+    const zf=startZ+size/2+.003, yf=y+h/2-.045;
+    mesh.frontBar(x,yf,zf,size*.86,.018,cube.type==='A'?rgb('#e1e6c9'):cube.type==='F'?rgb('#b77b6e'):rgb('#f4f0e3'));
     if(cube.type==='N') {
-      g.diamondOnFront(x,y+.01,zf+.002,.105,.11,rgb('#51524c'));
-      g.diamondOnFront(x,y+.01,zf+.004,.064,.067,rgb('#b9b9ad'));
+      mesh.diamondOnFront(x,y+.01,zf+.002,.105,.11,rgb('#51524c'));
+      mesh.diamondOnFront(x,y+.01,zf+.004,.064,.067,rgb('#b9b9ad'));
     } else if(cube.type==='A') {
-      g.diamondOnFront(x,y+.01,zf+.002,.13,.14,rgb('#374633'));
-      g.diamondOnFront(x,y+.01,zf+.004,.064,.07,rgb('#dce9bd'));
-      g.octahedron(x,y+h/2+.085,z,.105,rgb('#91d77e'));
+      mesh.diamondOnFront(x,y+.01,zf+.002,.13,.14,rgb('#374633'));
+      mesh.diamondOnFront(x,y+.01,zf+.004,.064,.07,rgb('#dce9bd'));
+      mesh.octahedron(x,y+h/2+.085,startZ,.105,rgb('#91d77e'));
     } else {
       const red=rgb('#d08373');
-      g.frontBar(x,y+.01,zf+.003,.22,.035,red,.45);
-      g.frontBar(x,y+.01,zf+.004,.22,.035,red,-.45);
-      g.diamondOnFront(x,y+h*.26,zf+.005,.075,.075,rgb('#b67567'));
+      mesh.frontBar(x,y+.01,zf+.003,.22,.035,red,.45);
+      mesh.frontBar(x,y+.01,zf+.004,.22,.035,red,-.45);
+      mesh.diamondOnFront(x,y+h*.26,zf+.005,.075,.075,rgb('#b67567'));
     }
+    g.data.push(...mesh.data);
   }
   function addCharacter(g,board,player,playerNo,now,invulnerable) {
     const x=laneX(board,player.x),z=player.z+.5,bob=Math.sin(now/125+playerNo)*.035;
@@ -208,8 +220,8 @@
     board.effects=board.effects.filter(e=>now-e.born<e.life);
     const solid=new Geometry(),effects=new Geometry();
     const half=board.width*1.12/2+.30, depth=board.depth;
-    solid.box(0,-.15,depth/2,half*2,.24,depth+.34,FLOOR);
     for(let z=0;z<board.depth;z++) for(let x=0;x<board.width;x++) {
+      if(z<(board.collapsedRows||0)) continue;
       const px=laneX(board,x), pz=z+.5, col=tileColor(x,z);
       const sides={top:col,front:mix(col,.77),right:mix(col,.63),left:mix(col,.7),back:mix(col,.58),bottom:mix(col,.45)};
       solid.box(px,-.075,pz,1.08,.105,.96,sides);
@@ -231,6 +243,15 @@
         effects.ring(px,.018,pz,.32,.035,rgb('#d4e3aa'),.84+.12*Math.sin(now/130));
       }
     }
+    // A destroyed black box drops one complete deck row, starting at the distant entrance.
+    board.floorFalls=(board.floorFalls||[]).filter(f=>now-f.born<f.life);
+    for(const fall of board.floorFalls) {
+      const t=clamp((now-fall.born)/fall.life,0,1), drop=5*t*t;
+      for(let x=0;x<board.width;x++) {
+        const px=laneX(board,x),col=tileColor(x,fall.z);
+        solid.box(px,-.075-drop,fall.z+.5,1.08,.105,.96,{top:col,front:mix(col,.77),right:mix(col,.63),left:mix(col,.7),back:mix(col,.58),bottom:mix(col,.45)});
+      }
+    }
     // Low curb and the distant gate frame, all modeled as geometry.
     const rail=rgb('#73766e'), railLight=rgb('#a5a594');
     for(const side of [-1,1]) {
@@ -244,10 +265,7 @@
 
     // Moving cubes are independently positioned in world space; the depth buffer handles overlap.
     const phase=clamp((now-board.lastStep)/board.interval,0,1);
-    for(const cube of board.cubes) {
-      const z=clamp(cube.prevZ+(cube.z-cube.prevZ)*phase,-.35,board.depth-.25);
-      addCube(solid,board,cube,z);
-    }
+    for(const cube of board.cubes) addCube(solid,board,cube,phase);
     for(const e of board.effects) {
       const t=clamp((now-e.born)/e.life,0,1),x=laneX(board,e.x),z=e.z+.5;
       effects.ring(x,-.006,z,.36+t*.78,.035,rgb('#e5dfc8'),1-t*.73);
@@ -283,8 +301,8 @@
         const dt=clamp(now-camera.last,0,100),blend=1-Math.exp(-dt/105);
         camera.x+=(desiredX-camera.x)*blend;camera.z+=(desiredZ-camera.z)*blend;camera.last=now;
       }
-      // Keep the 45-degree downward tilt, and orbit the trailing view 45 degrees around Y.
-      const target=[camera.x,.7,camera.z],yaw=Math.PI/4,trail=14;
+      // Keep the 45-degree downward tilt, and orbit the trailing view 22 degrees around Y.
+      const target=[camera.x,.7,camera.z],yaw=22*Math.PI/180,trail=14;
       const eye=[camera.x+Math.sin(yaw)*trail,14.7,camera.z+Math.cos(yaw)*trail];
       return {eye,target};
     }

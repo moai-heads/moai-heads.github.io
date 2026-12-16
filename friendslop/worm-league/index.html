@@ -13,7 +13,7 @@
   <div class="noise" aria-hidden="true"></div>
   <header class="topbar">
     <a class="brand" href="../" aria-label="Friendslop home"><span class="brand-mark">◈</span> FRIENDS<span>SLOP</span><i>/</i>WORM LEAGUE</a>
-    <div class="top-meta"><span class="live-dot"></span> MOAI HEADS SOCIAL ANXIETY TEST <span class="top-version">BUILD 0.13.0</span></div>
+    <div class="top-meta"><span class="live-dot"></span> MOAI HEADS SOCIAL ANXIETY TEST <span class="top-version">BUILD 0.14.0</span></div>
     <button class="sound-toggle" id="soundToggle" type="button">SFX ON</button><a class="backlink" href="../">← THE OTHER FRIENDSLOP</a>
   </header>
 
@@ -22,7 +22,7 @@
       <div class="intro-copy">
         <div class="eyebrow"><span>PSX-ERA CUBE CLEARANCE RITUAL</span><span class="eyebrow-line"></span><span>NO REFUNDS</span></div>
         <h1>WORM<br><em>LEAGUE</em><span class="title-stamp">IQ<br>TEST</span></h1>
-        <p class="dek">Cubes are coming. Mark one tile under your feet. Activate it to clear cubes passing over it; leave the bad ones alone.<br>Five IQ clearances. One platform. Your friends are the liability.</p>
+        <p class="dek">Cubes are coming. Q marks your tile, then Q again activates it. Green marks splash; black boxes can be destroyed, but each one drops a runway row.<br>Five IQ clearances. One platform. Your friends are the liability.</p>
       </div>
       <div class="intro-badge"><div class="badge-orbit"></div><span>APPROVED<br>BY NOBODY</span><b>05</b></div>
     </section>
@@ -43,7 +43,7 @@
               <h2>YOUR IQ IS<br><span>ON THE LINE.</span></h2>
               <p>Locally simulated. Socially devastating.</p>
               <button class="big-button" data-start="story">BEGIN CLEARANCE <b>↗</b></button>
-              <small>ARROWS / IJKL MOVE · SPACE MARK · Q ACTIVATE · W GREEN BURST · E BLAST · P PAUSE</small>
+              <small>ARROWS / IJKL MOVE · Q MARK / ACTIVATE · W GREEN BURST · E BLAST · P PAUSE</small>
             </div>
           </div>
           <div class="toast" id="toast" aria-live="polite"></div>
@@ -68,8 +68,8 @@
             <div class="label">FIELD NOTES</div>
             <div class="legend"><span class="legend-cube normal"></span><span><b>STANDARD</b> — mark a tile, then activate it when cubes overlap.</span></div>
             <div class="legend"><span class="legend-cube advantage"></span><span><b>ADVANTAGE</b> — leaves a green mark; W detonates and consumes every mark, even if it hits nothing.</span></div>
-            <div class="legend"><span class="legend-cube forbidden"></span><span><b>FORBIDDEN</b> — leave it alone. Catching costs support.</span></div>
-            <div class="support-note">SPACE marks your tile; Q activates the mark wherever you are. E detonates the green tile underfoot; W detonates and consumes every green mark, hitting its eight adjacent cells; empty blasts still disappear. Forbidden cubes stay safe.</div>
+            <div class="legend"><span class="legend-cube forbidden"></span><span><b>BLACK BOX</b> — marked or splash-destroyed; each one drops a floor row from the entrance.</span></div>
+            <div class="support-note">Q marks your tile if no mark exists; press Q again to activate that marked tile wherever you are. E detonates the green tile underfoot; W detonates and consumes every green mark, hitting its eight adjacent cells; empty blasts still disappear. Black boxes can be destroyed; each one drops the next floor row from the entrance.</div>
           </div>
         </aside>
       </div>
@@ -90,7 +90,7 @@
       <div class="right-desk">
         <div class="control-card">
           <div class="desk-heading"><span>OPERATOR CONTROLS</span><span class="desk-hair"></span><span>KB / PAD</span></div>
-          <div class="key-grid"><span>MOVE</span><kbd>ARROWS</kbd><kbd>I J K L</kbd><span>MARK TILE</span><kbd>SPACE</kbd><kbd>U (P2)</kbd><span>ACTIVATE MARK</span><kbd>Q</kbd><kbd>O (P2)</kbd><span>GREEN BURST</span><kbd>W</kbd><kbd>Y (P2)</kbd><span>ADVANTAGE BLAST</span><kbd>E</kbd><kbd>SHIFT / E (P2)</kbd><span>PAUSE</span><kbd>P / ESC</kbd><kbd>—</kbd></div>
+          <div class="key-grid"><span>MOVE</span><kbd>ARROWS</kbd><kbd>I J K L</kbd><span>MARK / ACTIVATE</span><kbd>Q · Q</kbd><kbd>U / O (P2)</kbd><span>GREEN BURST</span><kbd>W</kbd><kbd>Y (P2)</kbd><span>ADVANTAGE BLAST</span><kbd>E</kbd><kbd>SHIFT / E (P2)</kbd><span>PAUSE</span><kbd>P / ESC</kbd><kbd>—</kbd></div>
           <div class="touch-controls" aria-label="Touch controls"><div class="dpad"><button data-dir="up">▲</button><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div><button class="touch-action" data-action="mark">MARK<br><small>SPACE</small></button><button class="touch-action" data-action="activate">ACTIVATE<br><small>Q</small></button><button class="touch-action" data-action="power">BLAST<br><small>E</small></button><button class="touch-action green" data-action="all-powers">GREEN BURST<br><small>W</small></button></div>
         </div>
         <div class="score-card"><div class="desk-heading"><span>LOCAL HALL OF SHAME</span><span class="desk-hair"></span><span>TOP 3</span></div><ol id="highScores"><li><b>---</b><span>no records yet</span></li></ol><div class="score-foot">A record is a cry for help.</div></div>
@@ -105,10 +105,10 @@
       <button class="dialog-x" value="cancel" aria-label="Close">×</button>
       <div class="overlay-kicker">CLEARANCE DESIGN OFFICE</div>
       <h2>WORM LAB</h2>
-      <p>Build a tiny incoming formation. Click cells to cycle: empty → standard → advantage → forbidden. Then attempt your own mess.</p>
+      <p>Build a tiny incoming formation. Click cells to cycle: empty → standard → advantage → black box. Then attempt your own mess.</p>
       <div id="editorGrid" class="editor-grid" role="grid" aria-label="Puzzle formation editor"></div>
       <div class="lab-actions"><button type="button" id="clearPattern">CLEAR</button><button class="big-button" type="button" id="runPattern">RUN THIS PATTERN ↗</button></div>
-      <small>Design note: no, the forbidden cubes are not "a challenge feature".</small>
+      <small>Black boxes are dangerous in the floor-plan sense too.</small>
     </form>
   </dialog>
   <dialog id="pauseDialog">

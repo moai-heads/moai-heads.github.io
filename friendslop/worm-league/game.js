@@ -56,6 +56,7 @@
       this.chain = 0; this.maxChain = 0; this.support = 24; this.maxSupport = 24;
       this.lives = 3; this.stage = 0; this.setIndex = 0; this.width = 4; this.depth = 15;
       this.player = { x:1, z:12 }; this.cubes = []; this.pending = []; this.marker = null; this.powers=[];
+      this.collapsedRows=0; this.floorFalls=[]; this.blackBoxesDestroyed=0;
       this.effects=[]; this.waveTotal=0; this.waveCleared=0; this.waveMissed=0; this.waveForbidden=0;
       this.perfect=true; this.transitionAt=0; this.failed=false; this.finished=false; this.startTime=performance.now();
       this.lastStep=performance.now(); this.interval=1000; this.totalScoreAtStart=0; this.message='READY'; this.hitFlash=0;
@@ -68,6 +69,7 @@
       this.score=0; this.cubesCleared=0; this.cubesMissed=0; this.forbiddenCaught=0; this.chain=0; this.maxChain=0;
       this.stage=0; this.setIndex=0; this.support=runMode==='attack'?30:24; this.maxSupport=this.support;
       this.lives=3; this.failed=false; this.finished=false; this.startTime=performance.now(); this.continues=1;
+      this.collapsedRows=0; this.floorFalls=[]; this.blackBoxesDestroyed=0;
       this.rng=makeRng(`${seedValue}|pattern`); this.beginStage();
     }
     beginStage() {
@@ -138,7 +140,7 @@
     spawnRow(row) {
       for(let x=0;x<row.length;x++) {
         const type=row[x]; if(!type) continue;
-        const c={id:++this.serial,x,z:0,prevZ:0,type,born:performance.now(),landAt:0,fall:0};
+        const c={id:++this.serial,x,z:0,prevZ:0,type,born:performance.now(),landAt:0,fall:0,rollTurns:0,prevRollTurns:0};
         this.cubes.push(c); this.attackGenerated++;
       }
     }
@@ -151,7 +153,7 @@
       if(now-this.lastStep < this.interval) return;
       this.lastStep=now;
       const prevs=new Map();
-      for(const c of this.cubes) { c.prevZ=c.z; c.z += 1; prevs.set(c.id,c.prevZ); }
+      for(const c of this.cubes) { c.prevZ=c.z; c.prevRollTurns=c.rollTurns||0; c.z += 1; c.rollTurns=c.prevRollTurns+1; prevs.set(c.id,c.prevZ); }
       if(this.pending.length) this.spawnRow(this.pending.shift());
       this.resolveCrossings(now,prevs);
       this.cubes=this.cubes.filter(c=>!c.removed);
@@ -195,11 +197,29 @@
       if(this.failed||this.finished) return;
       const p=this.player;
       this.marker={x:p.x,z:p.z,placed:performance.now()};
-      this.message='CELL MARKED · PRESS Q TO ACTIVATE'; sound('mark');
+      this.message='CELL MARKED · PRESS Q AGAIN TO ACTIVATE'; sound('mark');
+    }
+    actionMarkOrActivate() {
+      if(this.failed||this.finished) return;
+      if(this.marker) this.actionActivate();
+      else this.actionMark();
     }
     actionActivate() {
       if(!this.marker) { this.message='NO CELL MARKED'; sound('tick'); return; }
       this.activateMark();
+    }
+    collapseNextFloorRow() {
+      if(this.collapsedRows>=this.depth) return null;
+      const z=this.collapsedRows++;
+      this.floorFalls.push({z,born:performance.now(),life:900});
+      return z;
+    }
+    destroyBlackBox(c) {
+      c.removed=true;
+      this.blackBoxesDestroyed++;
+      this.waveCleared++; this.cubesCleared++; this.attackResolved++;
+      this.score+=150+25*this.chain;
+      return this.collapseNextFloorRow();
     }
     activateMark() {
       if(!this.marker) return;
@@ -209,15 +229,24 @@
       if(!targets.length) {
         this.message='EMPTY MARK · NOTHING TO CLEAR'; sound('tick'); return;
       }
-      for(const cube of targets) this.capture(cube);
+      let fallenUnderPlayer=false, blackBoxes=0;
+      for(const cube of targets) {
+        if(cube.type==='F') {
+          const z=this.destroyBlackBox(cube); blackBoxes++;
+          if(z===this.player.z) fallenUnderPlayer=true;
+        } else this.capture(cube);
+      }
+      this.cubes=this.cubes.filter(c=>!c.removed);
       this.effects.push({x:mark.x,z:mark.z,born:performance.now(),life:600,n:targets.length});
-      this.message=`CELL ACTIVATED · ${targets.length} CUBE${targets.length===1?'':'S'} CLEARED`;
-      this.hitFlash=.3;
+      this.message=blackBoxes?`BLACK BOX DETONATED · ${blackBoxes} FLOOR ROW${blackBoxes===1?'':'S'} COLLAPSED`:`CELL ACTIVATED · ${targets.length} CUBE${targets.length===1?'':'S'} CLEARED`;
+      this.hitFlash=blackBoxes?.55:.3;
+      sound(blackBoxes?'blast':'clear');
+      if(fallenUnderPlayer) this.fail('FLOOR COLLAPSED UNDER OPERATOR');
     }
     powerTargets(marks) {
       const hit=new Map();
       for(const c of this.cubes) {
-        if(c.removed||c.type==='F') continue;
+        if(c.removed) continue;
         const cz=Math.round(c.z);
         if(marks.some(q=>Math.abs(c.x-q.x)<=1&&Math.abs(cz-q.z)<=1&&(c.x!==q.x||cz!==q.z))) hit.set(c.id,c);
       }
@@ -228,17 +257,26 @@
       const now=performance.now();
       for(const mark of marks) this.effects.push({x:mark.x,z:mark.z,born:now,life:650,n:targets.length});
       if(!targets.length) { this.message='GREEN MARKS DETONATED · NO NEIGHBOURS HIT'; sound('blast'); return; }
-      let removed=0;
+      let removed=0,blackBoxes=0,fallenUnderPlayer=false;
       for(const c of targets) {
-        c.removed=true; removed++;
-        this.waveCleared++; this.cubesCleared++; this.attackResolved++;
-        this.score+=150+25*this.chain;
+        removed++;
+        if(c.type==='F') {
+          blackBoxes++;
+          if(this.destroyBlackBox(c)===this.player.z) fallenUnderPlayer=true;
+        } else {
+          c.removed=true;
+          this.waveCleared++; this.cubesCleared++; this.attackResolved++;
+          this.score+=150+25*this.chain;
+        }
         if(c.type==='A') this.powers.push({x:c.x,z:c.z,born:now});
       }
       this.cubes=this.cubes.filter(c=>!c.removed);
       this.chain+=removed; this.maxChain=Math.max(this.maxChain,this.chain); this.lastCapture=now;
-      this.hitFlash=.45; this.message=`${label} · ${removed} CUBE${removed===1?'':'S'}`; sound('blast');
-      say('GOBLIN',`${removed} neighbouring cubes gone. green workplace initiative.`);
+      this.hitFlash=.45;
+      this.message=`${label} · ${removed} CUBE${removed===1?'':'S'}${blackBoxes?` · ${blackBoxes} FLOOR ROW${blackBoxes===1?'':'S'} COLLAPSED`:''}`;
+      sound('blast');
+      say('GOBLIN',`${removed} neighbouring cubes gone${blackBoxes?`; ${blackBoxes} black box${blackBoxes===1?'':'es'} dropped floor rows`:''}. green workplace initiative.`);
+      if(fallenUnderPlayer) this.fail('FLOOR COLLAPSED UNDER OPERATOR');
     }
     actionPower() {
       const p=this.player;
@@ -263,7 +301,7 @@
       if(c.type==='F') {
         this.forbiddenCaught++; this.waveForbidden++; this.perfect=false; this.support-=2; this.score=Math.max(0,this.score-500);
         this.chain=0; this.message='FORBIDDEN CUBE · SUPPORT LOST'; this.marker=null; this.hitFlash=1; sound('error');
-        say('PATCH','that one had a skull on it.');
+        say('PATCH','that one had a skull on it. mark or splash it instead.');
       } else {
         this.chain++; this.maxChain=Math.max(this.maxChain,this.chain); this.lastCapture=now;
         const base=c.type==='A'?400:200;
@@ -308,8 +346,10 @@
     }
     move(dx,dz) {
       if(this.failed||this.finished||paused||!gameStarted) return;
-      this.player.x=clamp(this.player.x+dx,0,this.width-1);
-      this.player.z=clamp(this.player.z+dz,1,this.depth-2);
+      const nextX=clamp(this.player.x+dx,0,this.width-1);
+      const nextZ=clamp(this.player.z+dz,1,this.depth-2);
+      if(nextZ<this.collapsedRows) { this.message='GAP AHEAD · FLOOR ROW IS GONE'; sound('error'); return; }
+      this.player.x=nextX; this.player.z=nextZ;
       sound('move');
     }
   }
@@ -404,7 +444,7 @@
     const low=key.toLowerCase();
     if(mode==='duel') {
       if(key===' '&&!e.repeat) games[0]?.actionMark();
-      if(low==='q'&&!e.repeat) games[0]?.actionActivate();
+      if(low==='q'&&!e.repeat) games[0]?.actionMarkOrActivate();
       if(key==='Shift'&&!e.repeat) games[0]?.actionPower();
       if(low==='w'&&!e.repeat) games[0]?.actionAllPowers();
       if(low==='u'&&!e.repeat) games[1]?.actionMark();
@@ -413,7 +453,7 @@
       if(low==='y'&&!e.repeat) games[1]?.actionAllPowers();
     } else {
       if(key===' '&&!e.repeat) games[0]?.actionMark();
-      if(low==='q'&&!e.repeat) games[0]?.actionActivate();
+      if(low==='q'&&!e.repeat) games[0]?.actionMarkOrActivate();
       if(low==='w'&&!e.repeat) games[0]?.actionAllPowers();
       if((low==='e'||key==='Enter')&&!e.repeat) games[0]?.actionPower();
     }
@@ -456,7 +496,7 @@
     ui.editor.innerHTML='';
     for(let z=0;z<5;z++) for(let x=0;x<6;x++) {
       const b=document.createElement('button');b.type='button';b.className='editor-cell';b.dataset.type=editorData[z][x];
-      b.setAttribute('aria-label',`row ${z+1} lane ${x+1}: ${['empty','standard','advantage','forbidden'][editorData[z][x]]}`);
+      b.setAttribute('aria-label',`row ${z+1} lane ${x+1}: ${['empty','standard','advantage','black box'][editorData[z][x]]}`);
       b.addEventListener('click',()=>{editorData[z][x]=(editorData[z][x]+1)%4;b.dataset.type=editorData[z][x];});ui.editor.appendChild(b);
     }
   }
