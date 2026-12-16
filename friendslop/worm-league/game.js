@@ -140,7 +140,7 @@
     spawnRow(row) {
       for(let x=0;x<row.length;x++) {
         const type=row[x]; if(!type) continue;
-        const c={id:++this.serial,x,z:0,prevZ:0,type,born:performance.now(),landAt:0,fall:0,rollTurns:0,prevRollTurns:0};
+        const c={id:++this.serial,x,z:0,prevZ:0,type,born:performance.now(),landAt:0,fall:0,rollTurns:0,prevRollTurns:0,arrivalPending:false};
         this.cubes.push(c); this.attackGenerated++;
       }
     }
@@ -151,20 +151,25 @@
         return;
       }
       if(now-this.lastStep < this.interval) return;
-      this.lastStep=now;
-      const prevs=new Map();
-      for(const c of this.cubes) { c.prevZ=c.z; c.prevRollTurns=c.rollTurns||0; c.z += 1; c.rollTurns=c.prevRollTurns+1; prevs.set(c.id,c.prevZ); }
-      if(this.pending.length) this.spawnRow(this.pending.shift());
-      this.resolveCrossings(now,prevs);
+      // Resolve arrivals from the previous step only now: their 90-degree roll has
+      // had the full interval to finish, so a player can still dodge mid-animation.
+      this.resolveCrossings(now);
       this.cubes=this.cubes.filter(c=>!c.removed);
       if(this.support<=0) { this.fail('THE PLATFORM HAS GIVEN UP ON YOU'); return; }
       if(this.runMode==='attack' && this.attackResolved>=100 && !this.pending.length && !this.cubes.length) {
         this.finished=true; this.message=`ATTACK REVIEW · ${this.cubesCleared} CLEAN CATCHES`; onGameEnd(this); return;
       }
-      if(!this.pending.length && !this.cubes.length) this.finishWave(now);
-    }
-    resolveCrossings(now,prevs) {
+      if(!this.pending.length && !this.cubes.length) { this.finishWave(now); return; }
+      this.lastStep=now;
       for(const c of this.cubes) {
+        c.prevZ=c.z; c.prevRollTurns=c.rollTurns||0; c.z += 1; c.rollTurns=c.prevRollTurns+1; c.arrivalPending=true;
+      }
+      if(this.pending.length) this.spawnRow(this.pending.shift());
+    }
+    resolveCrossings(now) {
+      for(const c of this.cubes) {
+        if(!c.arrivalPending) continue;
+        c.arrivalPending=false;
         if(c.z>=this.depth-1) {
           c.removed=true; this.attackResolved++;
           if(c.type==='F') { this.score+=20; continue; }
@@ -175,11 +180,9 @@
               this.message='PLATFORM ROW LOST'; sound('error'); say('GOBLIN','there goes the house deposit.');
             }
           }
+          continue;
         }
-        const was=prevs.get(c.id) ?? -1;
-        if(c.z===this.player.z && was<this.player.z && c.x===this.player.x) {
-          this.hitPlayer(c,now);
-        }
+        if(c.z===this.player.z && c.x===this.player.x) this.hitPlayer(c,now);
       }
     }
     hitPlayer(c,now) {
