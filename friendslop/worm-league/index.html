@@ -13,7 +13,7 @@
   <div class="noise" aria-hidden="true"></div>
   <header class="topbar">
     <a class="brand" href="../" aria-label="Friendslop home"><span class="brand-mark">◈</span> FRIENDS<span>SLOP</span><i>/</i>WORM LEAGUE</a>
-    <div class="top-meta"><span class="live-dot"></span> MOAI HEADS SOCIAL ANXIETY TEST <span class="top-version">BUILD 0.10.0</span></div>
+    <div class="top-meta"><span class="live-dot"></span> MOAI HEADS SOCIAL ANXIETY TEST <span class="top-version">BUILD 0.11.0</span></div>
     <button class="sound-toggle" id="soundToggle" type="button">SFX ON</button><a class="backlink" href="../">← THE OTHER FRIENDSLOP</a>
   </header>
 
@@ -22,7 +22,7 @@
       <div class="intro-copy">
         <div class="eyebrow"><span>PSX-ERA CUBE CLEARANCE RITUAL</span><span class="eyebrow-line"></span><span>NO REFUNDS</span></div>
         <h1>WORM<br><em>LEAGUE</em><span class="title-stamp">IQ<br>TEST</span></h1>
-        <p class="dek">Cubes are coming. Mark the grid. Catch the right ones. Do not catch the bad ones.<br>Five IQ clearances. One platform. Your friends are the liability.</p>
+        <p class="dek">Cubes are coming. Mark one tile under your feet. Activate it to clear cubes passing over it; leave the bad ones alone.<br>Five IQ clearances. One platform. Your friends are the liability.</p>
       </div>
       <div class="intro-badge"><div class="badge-orbit"></div><span>APPROVED<br>BY NOBODY</span><b>05</b></div>
     </section>
@@ -42,7 +42,7 @@
               <h2>YOUR IQ IS<br><span>ON THE LINE.</span></h2>
               <p>Locally simulated. Socially devastating.</p>
               <button class="big-button" data-start="story">BEGIN CLEARANCE <b>↗</b></button>
-              <small>ARROWS / WASD MOVE · SPACE MARK/CATCH · E / SHIFT BLAST · P PAUSE</small>
+              <small>ARROWS / WASD MOVE · SPACE MARK / ACTIVATE · E / SHIFT BLAST · P PAUSE</small>
             </div>
           </div>
           <div class="toast" id="toast" aria-live="polite"></div>
@@ -65,10 +65,10 @@
           </div>
           <div class="control-strip">
             <div class="label">FIELD NOTES</div>
-            <div class="legend"><span class="legend-cube normal"></span><span><b>STANDARD</b> — mark, then catch on impact.</span></div>
+            <div class="legend"><span class="legend-cube normal"></span><span><b>STANDARD</b> — mark a tile, then activate it when cubes overlap.</span></div>
             <div class="legend"><span class="legend-cube advantage"></span><span><b>ADVANTAGE</b> — catches become a 3×3 blast.</span></div>
             <div class="legend"><span class="legend-cube forbidden"></span><span><b>FORBIDDEN</b> — leave it alone. Catching costs support.</span></div>
-            <div class="support-note">Miss enough cubes and the platform loses rows. Mark early; press SPACE again when the cube lands. E detonates a green advantage tile.</div>
+            <div class="support-note">Move onto a tile and press SPACE to mark it. Only one tile can be marked at a time; SPACE again activates it and clears any cubes on it. E detonates a green advantage tile.</div>
           </div>
         </aside>
       </div>
@@ -89,8 +89,8 @@
       <div class="right-desk">
         <div class="control-card">
           <div class="desk-heading"><span>OPERATOR CONTROLS</span><span class="desk-hair"></span><span>KB / PAD</span></div>
-          <div class="key-grid"><span>MOVE</span><kbd>ARROWS</kbd><kbd>W A S D</kbd><span>MARK / CATCH</span><kbd>SPACE</kbd><kbd>Q (P2)</kbd><span>POWER BLAST</span><kbd>E / SHIFT (DUEL)</kbd><kbd>E (P2)</kbd><span>PAUSE</span><kbd>P / ESC</kbd><kbd>—</kbd></div>
-          <div class="touch-controls" aria-label="Touch controls"><div class="dpad"><button data-dir="up">▲</button><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div><button class="touch-action" data-action="mark">MARK<br><small>SPACE</small></button><button class="touch-action green" data-action="power">BLAST<br><small>E</small></button></div>
+          <div class="key-grid"><span>MOVE</span><kbd>ARROWS</kbd><kbd>W A S D</kbd><span>MARK / ACTIVATE</span><kbd>SPACE</kbd><kbd>Q (P2)</kbd><span>POWER BLAST</span><kbd>E / SHIFT (DUEL)</kbd><kbd>E (P2)</kbd><span>PAUSE</span><kbd>P / ESC</kbd><kbd>—</kbd></div>
+          <div class="touch-controls" aria-label="Touch controls"><div class="dpad"><button data-dir="up">▲</button><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div><button class="touch-action" data-action="mark">MARK / ACTIVATE<br><small>SPACE ×2</small></button><button class="touch-action green" data-action="power">BLAST<br><small>E</small></button></div>
         </div>
         <div class="score-card"><div class="desk-heading"><span>LOCAL HALL OF SHAME</span><span class="desk-hair"></span><span>TOP 3</span></div><ol id="highScores"><li><b>---</b><span>no records yet</span></li></ol><div class="score-foot">A record is a cry for help.</div></div>
       </div>

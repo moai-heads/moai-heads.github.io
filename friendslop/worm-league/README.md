@@ -9,7 +9,7 @@ No borrowed game art, music, fonts-as-assets, or source code. The renderer uses 
 Open `index.html` or serve this directory as static files. No build step or dependencies.
 
 - **Move:** arrow keys, or WASD in solo.
-- **Mark / catch:** Space. Mark a tile, then press again as a cube lands on it.
+- **Mark / activate:** Space marks the tile under you; press Space again to activate that single marked tile and clear any cubes currently on it. The mark stays in place while you move.
 - **Advantage blast:** E while standing on a green tile. Clears the 3×3 area; forbidden cubes survive.
 - **Pause:** P or Esc. **Mute:** M.
 - **Duel:** P1 arrows / Space / right Shift; P2 WASD / Q / E.

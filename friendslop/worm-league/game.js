@@ -157,7 +157,6 @@
       const prevs=new Map();
       for(const c of this.cubes) { c.prevZ=c.z; c.z += 1; prevs.set(c.id,c.prevZ); }
       if(this.pending.length) this.spawnRow(this.pending.shift());
-      this.resolveImpacts(now,prevs);
       this.resolveCrossings(now,prevs);
       this.cubes=this.cubes.filter(c=>!c.removed);
       if(this.support<=0) { this.fail('THE PLATFORM HAS GIVEN UP ON YOU'); return; }
@@ -165,17 +164,6 @@
         this.finished=true; this.message=`ATTACK REVIEW · ${this.cubesCleared} CLEAN CATCHES`; onGameEnd(this); return;
       }
       if(!this.pending.length && !this.cubes.length) this.finishWave(now);
-    }
-    resolveImpacts(now,prevs) {
-      if(this.marker && this.marker.hitUntil && now>this.marker.hitUntil) {
-        this.marker=null; this.message='MISSED THE WINDOW'; this.chain=0; this.perfect=false; say('PATCH','we had the timing window. you had other plans.');
-      }
-      for(const c of this.cubes) {
-        if(c.z>=0 && this.marker && this.marker.x===c.x && this.marker.z===c.z && (prevs.get(c.id)??-1)<this.marker.z) {
-          this.marker.hitId=c.id; this.marker.hitUntil=now+this.interval*.92; c.landAt=now;
-          this.message='PRESS SPACE — NOW'; say('SPLAT','CUBE ON THE MARK. DO THE THING.'); sound('impact');
-        }
-      }
     }
     resolveCrossings(now,prevs) {
       for(const c of this.cubes) {
@@ -192,7 +180,6 @@
         }
         const was=prevs.get(c.id) ?? -1;
         if(c.z===this.player.z && was<this.player.z && c.x===this.player.x) {
-          if(this.marker && this.marker.hitId===c.id && now<=this.marker.hitUntil) continue;
           this.hitPlayer(c,now);
         }
       }
@@ -209,16 +196,24 @@
       if(this.marker && this.marker.x===c.x && this.marker.z===c.z) this.marker=null;
     }
     actionMark() {
+      if(this.failed||this.finished) return;
+      if(this.marker) { this.activateMark(); return; }
       const p=this.player;
-      const markerHere=this.marker && this.marker.x===p.x && this.marker.z===p.z;
-      if(markerHere && this.marker.hitId) {
-        const c=this.cubes.find(x=>x.id===this.marker.hitId);
-        if(c && performance.now()<=this.marker.hitUntil) { this.capture(c); return; }
+      this.marker={x:p.x,z:p.z,placed:performance.now()};
+      this.message='CELL MARKED · SPACE AGAIN TO ACTIVATE'; sound('mark');
+    }
+    activateMark() {
+      if(!this.marker) return;
+      const mark=this.marker;
+      const targets=this.cubes.filter(c=>!c.removed&&c.x===mark.x&&c.z===mark.z);
+      this.marker=null;
+      if(!targets.length) {
+        this.message='EMPTY MARK · NOTHING TO CLEAR'; sound('tick'); return;
       }
-      if(markerHere && !this.marker.hitId) { this.message='MARK ARMED · HOLD YOUR NERVE'; sound('tick'); return; }
-      if(this.powers.some(q=>q.x===p.x&&q.z===p.z)) { this.message='GREEN TILE: PRESS E'; sound('tick'); return; }
-      this.marker={x:p.x,z:p.z,hitId:null,hitUntil:0,placed:performance.now()};
-      this.message='MARK PLACED'; sound('mark');
+      for(const cube of targets) this.capture(cube);
+      this.effects.push({x:mark.x,z:mark.z,born:performance.now(),life:600,n:targets.length});
+      this.message=`CELL ACTIVATED · ${targets.length} CUBE${targets.length===1?'':'S'} CLEARED`;
+      this.hitFlash=.3;
     }
     actionPower() {
       const p=this.player;
@@ -386,13 +381,13 @@
     }
     const low=key.toLowerCase();
     if(mode==='duel') {
-      if(key===' ') games[0]?.actionMark();
-      if(key==='Shift') games[0]?.actionPower();
-      if(low==='q') games[1]?.actionMark();
-      if(low==='e') games[1]?.actionPower();
+      if(key===' '&&!e.repeat) games[0]?.actionMark();
+      if(key==='Shift'&&!e.repeat) games[0]?.actionPower();
+      if(low==='q'&&!e.repeat) games[1]?.actionMark();
+      if(low==='e'&&!e.repeat) games[1]?.actionPower();
     } else {
-      if(key===' ') games[0]?.actionMark();
-      if(low==='e'||key==='Enter') games[0]?.actionPower();
+      if(key===' '&&!e.repeat) games[0]?.actionMark();
+      if((low==='e'||key==='Enter')&&!e.repeat) games[0]?.actionPower();
     }
     refreshHUD();
   });
@@ -460,7 +455,7 @@
     ui.stage.textContent=`STAGE ${pad(g.stage+1)}`;
     ui.set.textContent=g.runMode==='attack'?`CUBE ${Math.min(g.attackResolved,100)} / 100`:g.runMode==='practice'?'CUSTOM PATTERN':`SET ${pad(g.setIndex+1)} / 04`;
     ui.timer.textContent=elapsedFmt(performance.now()-g.startTime);
-    ui.state.textContent=g.finished?(g.failed?'FAILED':'COMPLETE'):paused?'PAUSED':g.marker?.hitId?'IMPACT WINDOW':'IN MOTION';
+    ui.state.textContent=g.finished?(g.failed?'FAILED':'COMPLETE'):paused?'PAUSED':g.marker?'CELL MARKED':'IN MOTION';
     ui.message.textContent=g.message;
     ui.clearance.textContent=pad(g.stage+1);
     ui.score.textContent=fmtScore(g.score);
@@ -585,10 +580,10 @@
       const shade=base.map(v=>Math.round(v+mix*92));
       floorCell(c,g,vp,x,z,`rgb(${shade[0]},${shade[1]},${shade[2]})`,z===g.depth-1?'#a2a195':'#575953');
       if(g.marker&&g.marker.x===x&&g.marker.z===z) {
-        const impact=g.marker.hitId&&now<g.marker.hitUntil;
+        const occupied=g.cubes.some(cube=>cube.x===x&&cube.z===z&&!cube.removed);
         const p=project(g,vp,x,z);const q=project(g,vp,x+.48,z+.48),r=project(g,vp,x-.48,z-.48);
-        c.save();c.globalAlpha=impact?.9:.65;
-        c.strokeStyle=impact?'#e8dfb4':'#d1d1c2';c.lineWidth=Math.max(1,p.w*.025);
+        c.save();c.globalAlpha=occupied?.95:.72;
+        c.strokeStyle=occupied?'#f1d17a':'#d1d1c2';c.lineWidth=Math.max(1,p.w*.025);
         c.beginPath();c.moveTo(r.x,r.y);c.lineTo(q.x,q.y);c.moveTo(q.x, r.y);c.lineTo(r.x,q.y);c.stroke();
         c.restore();
       }
