@@ -193,10 +193,13 @@
     }
     actionMark() {
       if(this.failed||this.finished) return;
-      if(this.marker) { this.activateMark(); return; }
       const p=this.player;
       this.marker={x:p.x,z:p.z,placed:performance.now()};
-      this.message='CELL MARKED · SPACE AGAIN TO ACTIVATE'; sound('mark');
+      this.message='CELL MARKED · PRESS Q TO ACTIVATE'; sound('mark');
+    }
+    actionActivate() {
+      if(!this.marker) { this.message='NO CELL MARKED'; sound('tick'); return; }
+      this.activateMark();
     }
     activateMark() {
       if(!this.marker) return;
@@ -211,26 +214,48 @@
       this.message=`CELL ACTIVATED · ${targets.length} CUBE${targets.length===1?'':'S'} CLEARED`;
       this.hitFlash=.3;
     }
-    actionPower() {
-      const p=this.player;
-      const i=this.powers.findIndex(q=>q.x===p.x&&q.z===p.z);
-      if(i<0) { this.message='NO ADVANTAGE TILE HERE'; sound('error'); return; }
-      const power=this.powers[i];
-      const targets=this.cubes.filter(c=>Math.abs(c.x-power.x)<=1 && Math.abs(c.z-power.z)<=1 && c.type!=='F');
-      if(!targets.length) { this.message='BLAST ARMED · WAIT FOR CUBES'; sound('tick'); return; }
-      this.powers.splice(i,1);
+    powerTargets(marks) {
+      const hit=new Map();
+      for(const c of this.cubes) {
+        if(c.removed||c.type==='F') continue;
+        const cz=Math.round(c.z);
+        if(marks.some(q=>Math.abs(c.x-q.x)<=1&&Math.abs(cz-q.z)<=1&&(c.x!==q.x||cz!==q.z))) hit.set(c.id,c);
+      }
+      return [...hit.values()];
+    }
+    detonatePowers(marks,label) {
+      const targets=this.powerTargets(marks);
+      if(!targets.length) { this.message='GREEN MARKS ARMED · WAIT FOR NEIGHBOURS'; sound('tick'); return; }
+      const now=performance.now();
+      for(const mark of marks) this.effects.push({x:mark.x,z:mark.z,born:now,life:650,n:targets.length});
       let removed=0;
       for(const c of targets) {
         c.removed=true; removed++;
         this.waveCleared++; this.cubesCleared++; this.attackResolved++;
         this.score+=150+25*this.chain;
-        if(c.type==='A') this.powers.push({x:c.x,z:c.z,born:performance.now()});
+        if(c.type==='A') this.powers.push({x:c.x,z:c.z,born:now});
       }
       this.cubes=this.cubes.filter(c=>!c.removed);
-      this.chain+=removed; this.maxChain=Math.max(this.maxChain,this.chain); this.lastCapture=performance.now();
-      this.effects.push({x:power.x,z:power.z,born:performance.now(),life:600,n:removed});
-      this.hitFlash=.45; this.message=`ADVANTAGE BLAST · ${removed} CUBES`; sound('blast');
-      say('GOBLIN',`${removed} cubes gone. we are technically a team.`);
+      this.chain+=removed; this.maxChain=Math.max(this.maxChain,this.chain); this.lastCapture=now;
+      this.hitFlash=.45; this.message=`${label} · ${removed} CUBE${removed===1?'':'S'}`; sound('blast');
+      say('GOBLIN',`${removed} neighbouring cubes gone. green workplace initiative.`);
+    }
+    actionPower() {
+      const p=this.player;
+      const i=this.powers.findIndex(q=>q.x===p.x&&q.z===p.z);
+      if(i<0) { this.message='NO ADVANTAGE TILE HERE'; sound('error'); return; }
+      const power=this.powers[i];
+      if(!this.powerTargets([power]).length) { this.message='BLAST ARMED · WAIT FOR NEIGHBOURS'; sound('tick'); return; }
+      this.powers.splice(i,1);
+      this.detonatePowers([power],'ADVANTAGE BLAST');
+    }
+    actionAllPowers() {
+      if(this.failed||this.finished) return;
+      if(!this.powers.length) { this.message='NO GREEN MARKS TO DETONATE'; sound('error'); return; }
+      const marks=this.powers.slice();
+      if(!this.powerTargets(marks).length) { this.message='GREEN MARKS ARMED · WAIT FOR NEIGHBOURS'; sound('tick'); return; }
+      this.powers=[];
+      this.detonatePowers(marks,'GREEN CHAIN BURST');
     }
     capture(c) {
       const now=performance.now();
@@ -353,14 +378,15 @@
   function updateModeButtons(modeName) { document.querySelectorAll('.mode-button').forEach(b=>b.classList.toggle('selected',b.dataset.start===modeName)); }
   function restart() { paused=false; start(mode,mode==='practice'); }
   function getPlayerInput(key) {
+    const p1={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
+    const p2={j:[-1,0],l:[1,0],i:[0,-1],k:[0,1]};
     if(mode==='duel') {
-      const p1={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
-      const p2={a:[-1,0],d:[1,0],w:[0,-1],s:[0,1],A:[-1,0],D:[1,0],W:[0,-1],S:[0,1]};
-      if(p1[key]) return [0,p1[key]]; if(p2[key]) return [1,p2[key]];
+      if(p1[key]) return [0,p1[key]];
+      if(p2[key.toLowerCase()]) return [1,p2[key.toLowerCase()]];
       return null;
     }
-    const m={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1],a:[-1,0],d:[1,0],w:[0,-1],s:[0,1],A:[-1,0],D:[1,0],W:[0,-1],S:[0,1]};
-    return m[key]?[0,m[key]]:null;
+    const m={...p1,...p2};
+    return m[key]?[0,m[key]]:m[key.toLowerCase()]?[0,m[key.toLowerCase()]]:null;
   }
   window.addEventListener('keydown',e=>{
     const key=e.key;
@@ -378,11 +404,17 @@
     const low=key.toLowerCase();
     if(mode==='duel') {
       if(key===' '&&!e.repeat) games[0]?.actionMark();
+      if(low==='q'&&!e.repeat) games[0]?.actionActivate();
       if(key==='Shift'&&!e.repeat) games[0]?.actionPower();
-      if(low==='q'&&!e.repeat) games[1]?.actionMark();
+      if(low==='w'&&!e.repeat) games[0]?.actionAllPowers();
+      if(low==='u'&&!e.repeat) games[1]?.actionMark();
+      if(low==='o'&&!e.repeat) games[1]?.actionActivate();
       if(low==='e'&&!e.repeat) games[1]?.actionPower();
+      if(low==='y'&&!e.repeat) games[1]?.actionAllPowers();
     } else {
       if(key===' '&&!e.repeat) games[0]?.actionMark();
+      if(low==='q'&&!e.repeat) games[0]?.actionActivate();
+      if(low==='w'&&!e.repeat) games[0]?.actionAllPowers();
       if((low==='e'||key==='Enter')&&!e.repeat) games[0]?.actionPower();
     }
     refreshHUD();
@@ -396,7 +428,14 @@
   ui.pause.addEventListener('close',()=>{paused=false;});
   document.querySelectorAll('[data-start]').forEach(b=>b.addEventListener('click',()=>{let m=b.dataset.start;if(b.closest('#startOverlay')&&new URLSearchParams(location.search).get('mode')==='duel')m='duel';start(m);}));
   document.querySelectorAll('[data-dir]').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();const d=b.dataset.dir, map={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};games[0]?.move(...map[d]);}));
-  document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();if(b.dataset.action==='mark')games[0]?.actionMark();else games[0]?.actionPower();refreshHUD();}));
+  document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('pointerdown',e=>{
+    e.preventDefault();const action=b.dataset.action;
+    if(action==='mark') games[0]?.actionMark();
+    else if(action==='activate') games[0]?.actionActivate();
+    else if(action==='all-powers') games[0]?.actionAllPowers();
+    else games[0]?.actionPower();
+    refreshHUD();
+  }));
   $('#randomSeed').addEventListener('click',()=>{ui.seed.value=Math.random().toString(36).slice(2,8).toUpperCase();});
   $('#speedSelect').addEventListener('change',()=>{speedMultiplier=Number($('#speedSelect').value)||1;for(const g of games)g.interval=Math.max(430,(g.runMode==='attack'?760:1120-g.stage*40)/speedMultiplier);});
   $('#soundToggle').addEventListener('click',()=>{soundOn=!soundOn;updateSoundButton();if(soundOn)sound('mark');});

@@ -270,7 +270,22 @@
       this.mainLoc={pos:gl.getAttribLocation(this.main,'aPosition'),color:gl.getAttribLocation(this.main,'aColor'),proj:gl.getUniformLocation(this.main,'uProjection'),view:gl.getUniformLocation(this.main,'uView'),flash:gl.getUniformLocation(this.main,'uFlash')};
       this.bgLoc={pos:gl.getAttribLocation(this.bg,'aPosition'),flash:gl.getUniformLocation(this.bg,'uFlash')};
       this.pixelRatio=1;this.width=1;this.height=1;
+      this.cameraStates=new WeakMap();
       gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(.03,.035,.04,1);
+    }
+    cameraFor(board,now) {
+      const desiredX=laneX(board,board.player.x),desiredZ=board.player.z-3;
+      let camera=this.cameraStates.get(board);
+      if(!camera) {
+        camera={x:desiredX,z:desiredZ,last:now};
+        this.cameraStates.set(board,camera);
+      } else {
+        const dt=clamp(now-camera.last,0,100),blend=1-Math.exp(-dt/105);
+        camera.x+=(desiredX-camera.x)*blend;camera.z+=(desiredZ-camera.z)*blend;camera.last=now;
+      }
+      // Equal rise and trailing distance gives a true 45-degree downward view.
+      const target=[camera.x,.7,camera.z],eye=[camera.x,14.7,camera.z+14];
+      return {eye,target};
     }
     resize() {
       const r=this.canvas.getBoundingClientRect();
@@ -300,7 +315,7 @@
       gl.viewport(viewPort.x,viewPort.y,viewPort.w,viewPort.h);
       gl.scissor(viewPort.x,viewPort.y,viewPort.w,viewPort.h);
       gl.clear(gl.DEPTH_BUFFER_BIT);
-      const eye=[0,8.5,22.5], target=[0,0,9.5];
+      const {eye,target}=this.cameraFor(board,now);
       const view=lookAt(eye,target), projection=perspective(47*Math.PI/180,viewPort.aspect,.1,90);
       const scene=buildBoard(board,playerNo,now);
       this.drawGeometry(scene.solid,view,projection,flash);
