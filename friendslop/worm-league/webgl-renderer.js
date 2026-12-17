@@ -199,22 +199,25 @@
   }
   function addCharacter(g,board,player,playerNo,now,invulnerable) {
     const x=laneX(board,player.x),z=player.z+.5,bob=Math.sin(now/125+playerNo)*.035;
+    const fall=player.falling,fallT=fall?clamp((now-fall.born)/fall.life,0,1):0;
+    const body=new Geometry(p=>[p[0],p[1]-5*fallT*fallT,p[2]]);
     const tint=playerNo===1?rgb('#b7a078'):rgb('#8baeb0');
     const coat={top:rgb('#41403a'),front:rgb('#292b2a'),right:rgb('#1d2020'),left:rgb('#343532'),back:rgb('#242625'),bottom:rgb('#171918')};
     const skin={top:rgb('#c4b9a5'),front:rgb('#aaa18f'),right:rgb('#78746b'),left:rgb('#989182'),back:rgb('#777267'),bottom:rgb('#605d55')};
     const boot={top:rgb('#373832'),front:rgb('#17191a'),right:rgb('#111314'),left:rgb('#292a27'),back:rgb('#151718'),bottom:rgb('#0a0b0c')};
     const dim=invulnerable&&Math.floor(now/95)%2===0?.55:1;
-    g.groundDisc(x,-.005,z,.37,.3,rgb('#121516',.84));
+    body.groundDisc(x,-.005,z,.37,.3,rgb('#121516',.84));
     // Square-headed little clearance operator, made from actual 3D pieces.
-    g.box(x-.12,.15+bob,z,.16,.28,.19,{top:mix(boot.top,dim),front:mix(boot.front,dim),right:mix(boot.right,dim),left:mix(boot.left,dim),back:mix(boot.back,dim),bottom:boot.bottom});
-    g.box(x+.12,.15+bob,z,.16,.28,.19,{top:boot.top,front:boot.front,right:boot.right,left:boot.left,back:boot.back,bottom:boot.bottom});
-    g.box(x,.48+bob,z,.40,.48,.28,{top:mix(coat.top,dim),front:mix(coat.front,dim),right:mix(coat.right,dim),left:mix(coat.left,dim),back:mix(coat.back,dim),bottom:coat.bottom});
-    g.box(x-.255,.48+bob,z,.13,.36,.19,{top:coat.top,front:coat.front,right:coat.right,left:coat.left,back:coat.back,bottom:coat.bottom});
-    g.box(x+.255,.48+bob,z,.13,.36,.19,{top:coat.top,front:coat.front,right:coat.right,left:coat.left,back:coat.back,bottom:coat.bottom});
-    g.box(x,.91+bob,z-.01,.245,.28,.24,{top:rgb('#777467'),front:skin.front,right:skin.right,left:skin.left,back:skin.back,bottom:rgb('#655f54')});
+    body.box(x-.12,.15+bob,z,.16,.28,.19,{top:mix(boot.top,dim),front:mix(boot.front,dim),right:mix(boot.right,dim),left:mix(boot.left,dim),back:mix(boot.back,dim),bottom:boot.bottom});
+    body.box(x+.12,.15+bob,z,.16,.28,.19,{top:boot.top,front:boot.front,right:boot.right,left:boot.left,back:boot.back,bottom:boot.bottom});
+    body.box(x,.48+bob,z,.40,.48,.28,{top:mix(coat.top,dim),front:mix(coat.front,dim),right:mix(coat.right,dim),left:mix(coat.left,dim),back:mix(coat.back,dim),bottom:coat.bottom});
+    body.box(x-.255,.48+bob,z,.13,.36,.19,{top:coat.top,front:coat.front,right:coat.right,left:coat.left,back:coat.back,bottom:coat.bottom});
+    body.box(x+.255,.48+bob,z,.13,.36,.19,{top:coat.top,front:coat.front,right:coat.right,left:coat.left,back:coat.back,bottom:coat.bottom});
+    body.box(x,.91+bob,z-.01,.245,.28,.24,{top:rgb('#777467'),front:skin.front,right:skin.right,left:skin.left,back:skin.back,bottom:rgb('#655f54')});
     // Distinctive shoulder tab/backpack is visible from the trailing camera.
-    g.box(x,.56+bob,z+.16,.23,.29,.09,{top:tint,front:mix(tint,.75),right:mix(tint,.56),left:mix(tint,.72),back:mix(tint,.64),bottom:mix(tint,.4)});
-    g.flatBox(x-.09,.92+bob,z+.11,.035,.035,.018,rgb('#e4d6ab'));
+    body.box(x,.56+bob,z+.16,.23,.29,.09,{top:tint,front:mix(tint,.75),right:mix(tint,.56),left:mix(tint,.72),back:mix(tint,.64),bottom:mix(tint,.4)});
+    body.flatBox(x-.09,.92+bob,z+.11,.035,.035,.018,rgb('#e4d6ab'));
+    g.data.push(...body.data);
   }
   function buildBoard(board,playerNo,now) {
     board.effects=board.effects.filter(e=>now-e.born<e.life);

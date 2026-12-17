@@ -17,7 +17,9 @@
   let gameStarted = false;
   let seedValue = 'MOAI-05';
   let lastNow = performance.now();
-  let moveClock = new Map();
+  const heldMovement = new Map();
+  const touchMovement = new Map();
+  let lastFrameAt = performance.now();
   let toastTimer = 0;
   let customRows = null;
   let audioCtx = null;
@@ -55,7 +57,7 @@
       this.score = 0; this.cubesCleared = 0; this.cubesMissed = 0; this.forbiddenCaught = 0;
       this.chain = 0; this.maxChain = 0; this.support = 24; this.maxSupport = 24;
       this.lives = 3; this.stage = 0; this.setIndex = 0; this.width = 4; this.depth = 15;
-      this.player = { x:1, z:12 }; this.cubes = []; this.pending = []; this.marker = null; this.powers=[];
+      this.player = { x:1, z:12, vx:0, vz:0, falling:null }; this.moveInput={x:0,z:0}; this.cubes = []; this.pending = []; this.marker = null; this.powers=[];
       this.collapsedRows=0; this.floorFalls=[]; this.blackBoxesDestroyed=0;
       this.effects=[]; this.waveTotal=0; this.waveCleared=0; this.waveMissed=0; this.waveForbidden=0;
       this.perfect=true; this.transitionAt=0; this.failed=false; this.finished=false; this.startTime=performance.now();
@@ -98,7 +100,8 @@
     }
     startWave(rows) {
       this.cubes=[]; this.pending=[]; this.marker=null; this.powers=[]; this.effects=[];
-      this.player={x:Math.floor(this.width/2),z:this.depth-3};
+      this.player={x:Math.floor(this.width/2),z:this.depth-3,vx:0,vz:0,falling:null};
+      this.moveInput={x:0,z:0};
       this.waveTotal=0; this.waveRequired=0; this.waveCleared=0; this.waveMissed=0; this.waveForbidden=0; this.perfect=true; this.transitionAt=0;
       this.pending=rows.map(row=>row.slice());
       this.pending.forEach(row=>{this.waveTotal+=row.filter(Boolean).length;this.waveRequired+=row.filter(x=>x&&x!=='F').length;});
@@ -172,7 +175,7 @@
         c.arrivalPending=false;
         if(c.z>=this.depth-1) {
           c.removed=true; this.attackResolved++;
-          if(c.type==='F') { this.score+=20; continue; }
+          if(c.type==='F') { this.score+=20; this.collapseNextFloorRow(now); continue; }
           this.cubesMissed++; this.waveMissed++; this.perfect=false; this.chain=0;
           if(this.runMode!=='practice') {
             this.support-=1/Math.max(1,this.width-1);
@@ -182,7 +185,7 @@
           }
           continue;
         }
-        if(c.z===this.player.z && c.x===this.player.x) this.hitPlayer(c,now);
+        if(!this.player.falling && Math.round(c.z)===Math.floor(this.player.z+.5) && c.x===Math.floor(this.player.x+.5)) this.hitPlayer(c,now);
       }
     }
     hitPlayer(c,now) {
@@ -193,28 +196,33 @@
       if(this.lives<=0) { this.fail('OPERATOR FLATTENED'); return; }
       this.invulnerableUntil=now+1100;
       if(this.runMode==='attack') this.attackResolved++;
-      this.player={x:(this.player.x+1)%this.width,z:this.depth-3};
+      this.player={x:(Math.floor(this.player.x+.5)+1)%this.width,z:this.depth-3,vx:0,vz:0,falling:null};
+      this.moveInput={x:0,z:0};
       if(this.marker && this.marker.x===c.x && this.marker.z===c.z) this.marker=null;
     }
     actionMark() {
-      if(this.failed||this.finished) return;
+      if(this.failed||this.finished||this.player.falling) return;
       const p=this.player;
-      this.marker={x:p.x,z:p.z,placed:performance.now()};
+      this.marker={x:Math.floor(p.x+.5),z:Math.floor(p.z+.5),placed:performance.now()};
       this.message='CELL MARKED · PRESS Q AGAIN TO ACTIVATE'; sound('mark');
     }
     actionMarkOrActivate() {
-      if(this.failed||this.finished) return;
+      if(this.failed||this.finished||this.player.falling) return;
       if(this.marker) this.actionActivate();
       else this.actionMark();
     }
     actionActivate() {
+      if(this.failed||this.finished||this.player.falling) return;
       if(!this.marker) { this.message='NO CELL MARKED'; sound('tick'); return; }
       this.activateMark();
     }
-    collapseNextFloorRow() {
+    collapseNextFloorRow(now=performance.now()) {
       if(this.collapsedRows>=this.depth) return null;
-      const z=this.collapsedRows++;
-      this.floorFalls.push({z,born:performance.now(),life:900});
+      const z=this.collapsedRows++, life=900;
+      this.floorFalls.push({z,born:now,life});
+      // The whole transverse row drops as blocks. If the operator is standing on it,
+      // carry them with the falling tiles and let the fall finish before ending the run.
+      if(!this.player.falling && Math.floor(this.player.z+.5)===z) this.player.falling={z,born:now,life};
       return z;
     }
     destroyBlackBox(c) {
@@ -232,19 +240,16 @@
       if(!targets.length) {
         this.message='EMPTY MARK · NOTHING TO CLEAR'; sound('tick'); return;
       }
-      let fallenUnderPlayer=false, blackBoxes=0;
+      let blackBoxes=0;
       for(const cube of targets) {
-        if(cube.type==='F') {
-          const z=this.destroyBlackBox(cube); blackBoxes++;
-          if(z===this.player.z) fallenUnderPlayer=true;
-        } else this.capture(cube);
+        if(cube.type==='F') { this.destroyBlackBox(cube); blackBoxes++; }
+        else this.capture(cube);
       }
       this.cubes=this.cubes.filter(c=>!c.removed);
       this.effects.push({x:mark.x,z:mark.z,born:performance.now(),life:600,n:targets.length});
       this.message=blackBoxes?`BLACK BOX DETONATED · ${blackBoxes} FLOOR ROW${blackBoxes===1?'':'S'} COLLAPSED`:`CELL ACTIVATED · ${targets.length} CUBE${targets.length===1?'':'S'} CLEARED`;
       this.hitFlash=blackBoxes?.55:.3;
       sound(blackBoxes?'blast':'clear');
-      if(fallenUnderPlayer) this.fail('FLOOR COLLAPSED UNDER OPERATOR');
     }
     powerTargets(marks) {
       const hit=new Map();
@@ -260,12 +265,12 @@
       const now=performance.now();
       for(const mark of marks) this.effects.push({x:mark.x,z:mark.z,born:now,life:650,n:targets.length});
       if(!targets.length) { this.message='GREEN MARKS DETONATED · NO NEIGHBOURS HIT'; sound('blast'); return; }
-      let removed=0,blackBoxes=0,fallenUnderPlayer=false;
+      let removed=0,blackBoxes=0;
       for(const c of targets) {
         removed++;
         if(c.type==='F') {
           blackBoxes++;
-          if(this.destroyBlackBox(c)===this.player.z) fallenUnderPlayer=true;
+          this.destroyBlackBox(c);
         } else {
           c.removed=true;
           this.waveCleared++; this.cubesCleared++; this.attackResolved++;
@@ -279,11 +284,11 @@
       this.message=`${label} · ${removed} CUBE${removed===1?'':'S'}${blackBoxes?` · ${blackBoxes} FLOOR ROW${blackBoxes===1?'':'S'} COLLAPSED`:''}`;
       sound('blast');
       say('GOBLIN',`${removed} neighbouring cubes gone${blackBoxes?`; ${blackBoxes} black box${blackBoxes===1?'':'es'} dropped floor rows`:''}. green workplace initiative.`);
-      if(fallenUnderPlayer) this.fail('FLOOR COLLAPSED UNDER OPERATOR');
     }
     actionPower() {
+      if(this.failed||this.finished||this.player.falling) return;
       const p=this.player;
-      const i=this.powers.findIndex(q=>q.x===p.x&&q.z===p.z);
+      const i=this.powers.findIndex(q=>q.x===Math.floor(p.x+.5)&&q.z===Math.floor(p.z+.5));
       if(i<0) { this.message='NO ADVANTAGE TILE HERE'; sound('error'); return; }
       const power=this.powers[i];
       if(!this.powerTargets([power]).length) { this.message='BLAST ARMED · WAIT FOR NEIGHBOURS'; sound('tick'); return; }
@@ -291,7 +296,7 @@
       this.detonatePowers([power],'ADVANTAGE BLAST');
     }
     actionAllPowers() {
-      if(this.failed||this.finished) return;
+      if(this.failed||this.finished||this.player.falling) return;
       if(!this.powers.length) { this.message='NO GREEN MARKS TO DETONATE'; sound('error'); return; }
       const marks=this.powers.slice();
       // W always consumes every green mark; an empty blast still flashes and disappears.
@@ -347,13 +352,29 @@
     fail(reason) {
       this.failed=true; this.finished=true; this.message=reason; sound('hit'); onGameEnd(this);
     }
-    move(dx,dz) {
-      if(this.failed||this.finished||paused||!gameStarted) return;
-      const nextX=clamp(this.player.x+dx,0,this.width-1);
-      const nextZ=clamp(this.player.z+dz,1,this.depth-2);
-      if(nextZ<this.collapsedRows) { this.message='GAP AHEAD · FLOOR ROW IS GONE'; sound('error'); return; }
-      this.player.x=nextX; this.player.z=nextZ;
-      sound('move');
+    setMoveInput(x,z) {
+      const length=Math.hypot(x,z)||1;
+      this.moveInput={x:x/length,z:z/length};
+    }
+    updatePlayer(now,dt) {
+      const p=this.player;
+      if(p.falling) {
+        p.vx=0; p.vz=0;
+        if(now-p.falling.born>=p.falling.life) this.fail('FLOOR COLLAPSED UNDER OPERATOR');
+        return;
+      }
+      if(this.failed||this.finished||paused) return;
+      const input=this.moveInput||{x:0,z:0};
+      const speed=5.2, accelerating=Math.abs(input.x)+Math.abs(input.z)>0;
+      const blend=1-Math.exp(-dt/(accelerating?35:75));
+      p.vx+=(input.x*speed-p.vx)*blend;
+      p.vz+=(input.z*speed-p.vz)*blend;
+      const nextX=clamp(p.x+p.vx*dt/1000,0,this.width-1);
+      const minZ=Math.max(1,this.collapsedRows);
+      const nextZ=clamp(p.z+p.vz*dt/1000,minZ,this.depth-2);
+      if(nextX===0&&p.vx<0||nextX===this.width-1&&p.vx>0) p.vx=0;
+      if(nextZ===minZ&&p.vz<0||nextZ===this.depth-2&&p.vz>0) p.vz=0;
+      p.x=nextX; p.z=nextZ;
     }
   }
 
@@ -440,8 +461,7 @@
     if(!gameStarted||paused) return;
     const input=getPlayerInput(key);
     if(input) {
-      const [idx,delta]=input; const k=`${idx}:${key}`; const now=performance.now();
-      if(!e.repeat||now-(moveClock.get(k)||0)>115) { games[idx].move(delta[0],delta[1]); moveClock.set(k,now); }
+      const [idx,delta]=input; heldMovement.set(key,{idx,x:delta[0],z:delta[1]});
       return;
     }
     const low=key.toLowerCase();
@@ -462,6 +482,7 @@
     }
     refreshHUD();
   });
+  window.addEventListener('keyup',e=>{ heldMovement.delete(e.key); });
   function pauseGame() {
     if(!gameStarted||games.every(g=>g.finished)) return;
     paused=!paused;
@@ -470,7 +491,12 @@
   $('#restartRun').addEventListener('click',()=>{ui.pause.close();restart();});
   ui.pause.addEventListener('close',()=>{paused=false;});
   document.querySelectorAll('[data-start]').forEach(b=>b.addEventListener('click',()=>{let m=b.dataset.start;if(b.closest('#startOverlay')&&new URLSearchParams(location.search).get('mode')==='duel')m='duel';start(m);}));
-  document.querySelectorAll('[data-dir]').forEach(b=>b.addEventListener('pointerdown',e=>{e.preventDefault();const d=b.dataset.dir, map={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};games[0]?.move(...map[d]);}));
+  document.querySelectorAll('[data-dir]').forEach(b=>{
+    const map={up:[0,-1],down:[0,1],left:[-1,0],right:[1,0]};
+    b.addEventListener('pointerdown',e=>{e.preventDefault();b.setPointerCapture?.(e.pointerId);touchMovement.set(e.pointerId,map[b.dataset.dir]);});
+    const release=e=>touchMovement.delete(e.pointerId);
+    b.addEventListener('pointerup',release);b.addEventListener('pointercancel',release);b.addEventListener('lostpointercapture',release);
+  });
   document.querySelectorAll('[data-action]').forEach(b=>b.addEventListener('pointerdown',e=>{
     e.preventDefault();const action=b.dataset.action;
     if(action==='mark') games[0]?.actionMark();
@@ -491,7 +517,7 @@
   });
   document.querySelectorAll('.mode-button').forEach(b=>b.addEventListener('mouseenter',()=>updateModeButtons(b.dataset.start)));
   document.querySelectorAll('.mode-button').forEach(b=>b.addEventListener('mouseleave',()=>updateModeButtons(mode)));
-  window.addEventListener('blur',()=>{if(gameStarted&&!paused) pauseGame();});
+  window.addEventListener('blur',()=>{heldMovement.clear();touchMovement.clear();if(gameStarted&&!paused) pauseGame();});
 
   // Tiny in-browser pattern editor: 0 empty / 1 standard / 2 advantage / 3 forbidden.
   let editorData=Array.from({length:5},()=>Array(6).fill(0));
@@ -565,9 +591,17 @@
     ui.result.textContent=ended.join('  /  ');ui.result.classList.toggle('visible',ended.length>0||!renderer);
     if(flash>0) flash*=.88;
   }
+  function inputVectorFor(index) {
+    let x=0,z=0;
+    for(const value of heldMovement.values()) if(value.idx===index) { x+=value.x; z+=value.z; }
+    if(index===0) for(const value of touchMovement.values()) { x+=value[0]; z+=value[1]; }
+    const length=Math.hypot(x,z);
+    return length>1?{x:x/length,z:z/length}:{x,z};
+  }
   function frame(now) {
+    const dt=clamp(now-lastFrameAt,0,50); lastFrameAt=now;
     if(gameStarted&&!paused) {
-      for(const g of games) g.currentStep(now);
+      for(let i=0;i<games.length;i++) { const g=games[i],input=inputVectorFor(i);g.setMoveInput(input.x,input.z);g.updatePlayer(now,dt);g.currentStep(now); }
       if(games[0] && now-games[0].lastCapture>4500 && games[0].chain) games[0].chain=0;
       if(now>nextBotLine && !games.every(g=>g.finished)) {
         const lines=[['GOBLIN','who gave the cubes lane priority?'],['PATCH','we are one missed catch from a performance review.'],['SPLAT','I can clear any cube except the one directly ahead.'],['WORM','the grid is moving. I had assumed it was metaphorical.'],['SYS','team morale: mostly intact.']];
